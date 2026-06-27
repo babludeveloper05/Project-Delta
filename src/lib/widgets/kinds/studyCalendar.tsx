@@ -1,12 +1,16 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
-import { cn, dateKey } from '@/lib/delta-utils';
+import { cn, dateKey, parseDateKey } from '@/lib/delta-utils';
 
 interface DayActivity {
   minutes: number;
   sessions: number;
+  /** Minutes from study timer sessions. */
+  studyMinutes: number;
+  /** Minutes from quiz attempts (≈15 min each). */
+  quizMinutes: number;
 }
 
 interface StudyCalendarData {
@@ -39,10 +43,8 @@ function intensityFor(minutes: number): number {
 /**
  * StudyCalendar — a compact month-grid calendar visualizing daily study
  * activity as heat-dots (GitHub-contribution style). Interactive: prev/next
- * month navigation, hover a day for a minutes/sessions tooltip. Today is
- * highlighted with a primary ring. Reads a precomputed `activityByDate` map
- * (built in HomePage.dataFor from real persisted sessions + a deterministic
- * demo pattern so the calendar always looks populated).
+ * month navigation, hover a day for a minutes/sessions tooltip, click a
+ * day for a detail popover. Today is highlighted with a primary ring.
  *
  * Architecture: uses only the `renderer` behavior (no navigation — the
  * prev/next buttons and day cells are interactive and would cause
@@ -61,6 +63,8 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   function prevMonth() {
     if (viewMonth === 0) {
@@ -79,19 +83,44 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
     }
   }
 
+  // Close popover on Escape
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && selectedDay) setSelectedDay(null);
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selectedDay]);
+
+  // Close popover on click outside
+  useEffect(() => {
+    if (!selectedDay) return;
+    function onClick(e: MouseEvent) {
+      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+        setSelectedDay(null);
+      }
+    }
+    // Delay to avoid the same click that opened the popover
+    const timer = setTimeout(() => document.addEventListener('mousedown', onClick), 0);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('mousedown', onClick);
+    };
+  }, [selectedDay]);
+
   // Build a 6-week (42-day) grid starting from the Sunday on/before the 1st.
   const weeks = useMemo(() => {
     const firstOfMonth = new Date(viewYear, viewMonth, 1);
     const startOffset = firstOfMonth.getDay(); // 0=Sun..6=Sat
     const gridStart = new Date(viewYear, viewMonth, 1 - startOffset);
-    const rows: { date: Date; key: string; inMonth: boolean; isToday: boolean; minutes: number; sessions: number; intensity: number }[][] = [];
+    const rows: { date: Date; key: string; inMonth: boolean; isToday: boolean; minutes: number; sessions: number; studyMinutes: number; quizMinutes: number; intensity: number }[][] = [];
     for (let w = 0; w < 6; w++) {
       const row: typeof rows[number] = [];
       for (let d = 0; d < 7; d++) {
         const date = new Date(gridStart);
         date.setDate(gridStart.getDate() + w * 7 + d);
         const key = dateKey(date);
-        const act = activityByDate[key] ?? { minutes: 0, sessions: 0 };
+        const act = activityByDate[key] ?? { minutes: 0, sessions: 0, studyMinutes: 0, quizMinutes: 0 };
         const isToday =
           date.getFullYear() === today.getFullYear() &&
           date.getMonth() === today.getMonth() &&
@@ -103,6 +132,8 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
           isToday,
           minutes: act.minutes,
           sessions: act.sessions,
+          studyMinutes: act.studyMinutes ?? 0,
+          quizMinutes: act.quizMinutes ?? 0,
           intensity: intensityFor(act.minutes),
         });
       }
@@ -130,6 +161,14 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
   const hoveredCell = hoveredKey
     ? weeks.flat().find((c) => c.key === hoveredKey) ?? null
     : null;
+
+  const selectedCell = selectedDay
+    ? weeks.flat().find((c) => c.key === selectedDay) ?? null
+    : null;
+
+  const handleDayClick = useCallback((key: string) => {
+    setSelectedDay((prev) => prev === key ? null : key);
+  }, []);
 
   return (
     <div className="flex flex-col gap-3 p-4 h-full">
@@ -192,6 +231,7 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
         <div className="grid grid-cols-7 gap-1 h-full">
           {weeks.flat().map((cell) => {
             const isHovered = hoveredKey === cell.key;
+            const isSelected = selectedDay === cell.key;
             return (
               <div
                 key={cell.key}
@@ -203,9 +243,16 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
                 }
                 onMouseEnter={() => setHoveredKey(cell.key)}
                 onMouseLeave={() => setHoveredKey(null)}
+                onMouseDown={(e) => {
+                  if (!cell.inMonth) return;
+                  e.stopPropagation();
+                  handleDayClick(cell.key);
+                }}
                 className={cn(
                   'relative grid place-items-center rounded-md aspect-square transition-all',
-                  cell.inMonth ? 'cursor-default' : 'opacity-30',
+                  cell.inMonth ? 'cursor-pointer' : 'opacity-30',
+                  // Click animation: subtle scale bounce
+                  isSelected && cell.inMonth && 'animate-[scale-bounce_200ms_ease]',
                 )}
               >
                 {/* Heat-dot background */}
@@ -219,6 +266,7 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
                     cell.intensity === 4 && 'bg-primary/80',
                     !cell.inMonth && 'bg-transparent',
                     isHovered && cell.intensity > 0 && 'brightness-125 ring-1 ring-primary/50',
+                    isSelected && 'ring-2 ring-primary/70',
                   )}
                 />
                 {/* Day number */}
@@ -232,6 +280,7 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
                           ? 'text-primary-foreground font-medium'
                           : 'text-muted-foreground'
                       : 'text-muted-foreground/40',
+                    isSelected && 'text-primary font-bold',
                   )}
                 >
                   {cell.date.getDate()}
@@ -249,7 +298,7 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
         </div>
 
         {/* Hover tooltip */}
-        {hoveredCell && (
+        {hoveredCell && !selectedDay && (
           <div
             role="tooltip"
             className="absolute top-0 right-0 z-20 px-2 py-1 rounded-md glass-strong border border-white/10 shadow-lg whitespace-nowrap pointer-events-none"
@@ -264,6 +313,44 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
               </p>
             ) : (
               <p className="text-[0.6rem] text-muted-foreground">No activity</p>
+            )}
+          </div>
+        )}
+
+        {/* Day-detail popover */}
+        {selectedCell && (
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label={`Details for ${parseDateKey(selectedCell.key)}`}
+            className="absolute top-0 right-0 z-30 min-w-[180px] rounded-xl glass-strong border border-white/10 shadow-xl p-3 space-y-2"
+          >
+            {/* Date heading */}
+            <p className="text-xs font-semibold text-foreground">
+              {parseDateKey(selectedCell.key)}
+              {selectedCell.isToday && <span className="ml-1.5 text-primary font-normal">· Today</span>}
+            </p>
+
+            {selectedCell.minutes > 0 ? (
+              <>
+                {/* Summary */}
+                <p className="text-[0.65rem] text-muted-foreground tabular-nums">
+                  {selectedCell.minutes} min · {selectedCell.sessions} session{selectedCell.sessions !== 1 ? 's' : ''}
+                </p>
+                {/* Mini breakdown */}
+                <div className="space-y-0.5 border-t border-white/5 pt-1.5">
+                  <p className="text-[0.6rem] text-muted-foreground tabular-nums">
+                    Study sessions: {selectedCell.studyMinutes} min
+                  </p>
+                  <p className="text-[0.6rem] text-muted-foreground tabular-nums">
+                    Quiz attempts: {selectedCell.quizMinutes} min
+                  </p>
+                </div>
+              </>
+            ) : (
+              <p className="text-[0.65rem] text-muted-foreground italic">
+                No activity this day. Start studying!
+              </p>
             )}
           </div>
         )}

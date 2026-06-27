@@ -28,7 +28,7 @@ import {
   PrimaryButton,
   GhostButton,
 } from '@/lib/delta-ui';
-import { LEADERBOARD } from '@/lib/data/seed';
+import { LEADERBOARD, ACHIEVEMENTS } from '@/lib/data/seed';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -136,7 +136,7 @@ export function ProfilePage() {
         {/* ── Profile header ─────────────────────── */}
         <motion.div variants={itemVariants}>
           <GlassCard className="delta-shine p-6 flex flex-col sm:flex-row items-center gap-6">
-            <div className={cn('relative shrink-0', streak >= 3 && 'delta-ring-spin rounded-full')}>
+            <div className={cn('relative shrink-0', streak >= 3 && 'delta-ring-spin rounded-full delta-float')}>
               <Avatar name={profile.name} size={16} color={profile.avatarColor} ring />
               {streak >= 3 && (
                 <span className="delta-pulse-glow absolute bottom-0 right-0 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-warning text-warning-foreground text-[0.55rem] font-bold uppercase tracking-wider shadow-lg ring-2 ring-background whitespace-nowrap">
@@ -152,6 +152,65 @@ export function ProfilePage() {
                 {profile.bio}
               </p>
             </div>
+          </GlassCard>
+        </motion.div>
+
+        {/* ── Achievement showcase ───────────────── */}
+        <motion.div variants={itemVariants}>
+          <GlassCard className="p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                <Trophy className="size-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Recent Achievements</h3>
+                <p className="text-[11px] text-muted-foreground">Your latest wins</p>
+              </div>
+            </div>
+            {(() => {
+              const unlocked = ACHIEVEMENTS.filter((a) => a.unlocked)
+                .sort((a, b) => (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0))
+                .slice(0, 3);
+              if (unlocked.length === 0) {
+                return (
+                  <div className="rounded-xl border border-dashed border-border/50 px-4 py-6 text-center">
+                    <Trophy className="size-5 text-muted-foreground/40 mx-auto mb-1.5" />
+                    <p className="text-sm text-muted-foreground">No achievements yet</p>
+                    <p className="text-xs text-muted-foreground/70 mt-0.5">Keep studying to unlock your first win!</p>
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-3 gap-3">
+                  {unlocked.map((a) => (
+                    <div
+                      key={a.id}
+                      className="delta-fade-in-up flex flex-col items-center gap-1.5 p-3 rounded-xl bg-white/[0.02] border border-white/5"
+                    >
+                      <span
+                        className="text-2xl"
+                        role="img"
+                        aria-label={a.title}
+                      >
+                        {a.icon}
+                      </span>
+                      <span className="text-[10px] font-semibold text-foreground text-center leading-tight">
+                        {a.title}
+                      </span>
+                      <span
+                        className="text-[9px] font-medium px-1.5 py-0.5 rounded-full"
+                        style={{
+                          backgroundColor: `color-mix(in oklch, ${a.color} 15%, transparent)`,
+                          color: a.color,
+                        }}
+                      >
+                        {a.rarity}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </GlassCard>
         </motion.div>
 

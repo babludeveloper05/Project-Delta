@@ -64,11 +64,18 @@ export function TestsPage() {
   const [resultScore, setResultScore] = useState(0);
   const [resultTotal, setResultTotal] = useState(0);
   // Result-mode review controls
+  const [difficultyFilter, setDifficultyFilter] = useState<'' | 'Foundation' | 'Intermediate' | 'Advanced'>('');
   const [showIncorrectOnly, setShowIncorrectOnly] = useState(false);
   const [collapsedSet, setCollapsedSet] = useState<Set<number>>(new Set());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const quiz = QUIZZES[activeQuizIdx];
+
+  // Filtered quizzes for difficulty
+  const filteredQuizzes = useMemo(() => {
+    if (!difficultyFilter) return QUIZZES;
+    return QUIZZES.filter((q) => q.questions.some((q2) => q2.difficulty === difficultyFilter));
+  }, [difficultyFilter]);
 
   // Best score & attempt count per quiz
   const quizStats = useMemo(() => {
@@ -181,8 +188,42 @@ export function TestsPage() {
               />
             </motion.div>
 
+            {/* Difficulty filter chips */}
+            <motion.div variants={itemVariants} className="flex items-center gap-2 flex-wrap">
+              {(['', 'Foundation', 'Intermediate', 'Advanced'] as const).map((d) => {
+                const isActive = difficultyFilter === d;
+                const label = d || 'All';
+                const variant =
+                  d === 'Advanced' ? 'danger' :
+                  d === 'Intermediate' ? 'warning' :
+                  d === 'Foundation' ? 'success' : 'default';
+                return (
+                  <button
+                    key={d || 'all'}
+                    type="button"
+                    onClick={() => setDifficultyFilter(d)}
+                    className={cn(
+                      'delta-focusable inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all',
+                      isActive
+                        ? d === 'Advanced'
+                          ? 'border-destructive/50 bg-destructive/15 text-destructive'
+                          : d === 'Intermediate'
+                            ? 'border-warning/50 bg-warning/15 text-warning'
+                            : d === 'Foundation'
+                              ? 'border-success/50 bg-success/15 text-success'
+                              : 'border-primary/50 bg-primary/15 text-primary'
+                        : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/30',
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </motion.div>
+
             <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {QUIZZES.map((q, idx) => {
+              {filteredQuizzes.map((q) => {
+                const idx = QUIZZES.indexOf(q);
                 const stats = quizStats.get(q.id);
                 return (
                   <GlassCard key={q.id} hover className="p-5 space-y-3">

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Pause, RotateCcw, Timer } from 'lucide-react';
 import { cn, tint } from '@/lib/delta-utils';
@@ -21,6 +21,12 @@ const PRESETS = [
 
 type TimerState = 'idle' | 'running' | 'paused' | 'done';
 
+/* 8 confetti dots positioned in a ring around the center */
+const CONFETTI_DOTS = Array.from({ length: 8 }, (_, i) => {
+  const angle = (i / 8) * 360;
+  return { angle, color: PRESETS[i % PRESETS.length].color };
+});
+
 export function StudyTimer() {
   const [presetIdx, setPresetIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(PRESETS[0].minutes * 60);
@@ -28,6 +34,7 @@ export function StudyTimer() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Subscribe to today's persisted session count.
+  // Selector returns a primitive (number) so the reference is always stable.
   const sessionsToday = useDelta((s) => {
     const startOfToday = new Date();
     startOfToday.setHours(0, 0, 0, 0);
@@ -36,6 +43,15 @@ export function StudyTimer() {
   });
   const recordStudySession = useDelta((s) => s.recordStudySession);
   const addXp = useDelta((s) => s.addXp);
+
+  // Read the full sessions array once, then derive last 3 via useMemo
+  // to avoid creating a new array in the selector (which breaks
+  // getServerSnapshot stability).
+  const studySessions = useDelta((s) => s.studySessions);
+  const recentSessions = useMemo(
+    () => [...studySessions].reverse().slice(0, 3),
+    [studySessions],
+  );
 
   const currentPreset = PRESETS[presetIdx];
   const totalSeconds = currentPreset.minutes * 60;
@@ -135,7 +151,30 @@ export function StudyTimer() {
 
       {/* Timer ring + display */}
       <div className="flex flex-col items-center gap-4 relative">
-        <div className="relative size-32">
+        <div className={cn(
+          'relative size-32 rounded-full',
+          state === 'running' && 'delta-timer-running-ring',
+        )}>
+          {/* Completion confetti burst */}
+          <AnimatePresence>
+            {state === 'done' && (
+              <div className="delta-timer-complete">
+                {CONFETTI_DOTS.map((dot, i) => (
+                  <span
+                    key={i}
+                    className="delta-timer-complete-dot"
+                    style={{
+                      background: dot.color,
+                      '--dx': `${Math.cos((dot.angle * Math.PI) / 180) * 48}px`,
+                      '--dy': `${Math.sin((dot.angle * Math.PI) / 180) * 48}px`,
+                      animationDelay: `${i * 40}ms`,
+                    } as React.CSSProperties}
+                  />
+                ))}
+              </div>
+            )}
+          </AnimatePresence>
+
           <svg viewBox="0 0 120 120" className="size-full -rotate-90">
             {/* Track */}
             <circle
@@ -180,7 +219,7 @@ export function StudyTimer() {
             <button
               type="button"
               onClick={handlePause}
-              className="delta-focusable grid place-items-center size-10 rounded-full bg-white/8 border border-border text-foreground hover:bg-white/12 transition-colors"
+              className="delta-focusable delta-soft-pulse grid place-items-center size-10 rounded-full bg-white/8 border border-border text-foreground hover:bg-white/12 transition-colors"
               aria-label="Pause"
             >
               <Pause className="size-4" />
@@ -209,8 +248,25 @@ export function StudyTimer() {
         </div>
       </div>
 
+      {/* Last 3 completed sessions as pills */}
+      <div className="flex items-center gap-1.5 mt-3 min-h-[22px] flex-wrap">
+        {recentSessions.length === 0 ? (
+          <span className="text-[10px] text-muted-foreground/60 italic">No sessions yet</span>
+        ) : (
+          recentSessions.map((sess) => (
+            <span
+              key={sess.id}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-white/5 text-muted-foreground border border-white/5"
+            >
+              <span className="capitalize">{sess.preset}</span>
+              <span className="text-muted-foreground/60">{sess.minutes}m</span>
+            </span>
+          ))
+        )}
+      </div>
+
       {/* Preset tabs */}
-      <div className="flex items-center gap-1.5 mt-4">
+      <div className="flex items-center gap-1.5 mt-3">
         {PRESETS.map((p, i) => (
           <button
             key={p.label}

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Layers, RotateCcw, ChevronLeft, ChevronRight, Check, X, AlarmClock } from 'lucide-react';
-import { cn, isCardDue } from '@/lib/delta-utils';
+import { cn, isCardDue, isCardLearned } from '@/lib/delta-utils';
 import { useDelta } from '@/lib/store/delta';
 
 interface Flashcard {
@@ -85,6 +85,7 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
   });
   const deckProgress = flashcardDeckProgress[activeDeckId] ?? { got: 0, missed: 0, reviewedCardIds: [], lastReviewedAt: null };
   const dueCount = rawCards.filter((c) => isDue(c.id)).length;
+  const learnedCount = rawCards.filter((c) => isCardLearned(flashcardSchedules[c.id])).length;
 
   function switchDeck(deckId: string) {
     if (deckId === activeDeckId) return;
@@ -150,6 +151,9 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
           deck: {deckProgress.got}✓ {deckProgress.missed}✗
           {dueCount > 0 && (
             <span className="ml-1.5 text-primary font-semibold" title={`${dueCount} card${dueCount !== 1 ? 's' : ''} due for review`}>· {dueCount} due</span>
+          )}
+          {learnedCount > 0 && (
+            <span className="ml-1.5 text-success/80 font-semibold" title={`${learnedCount} card${learnedCount !== 1 ? 's' : ''} learned (SM-2 reps ≥ 3)`}>· {learnedCount} learned</span>
           )}
         </span>
       </div>
@@ -289,7 +293,7 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
       {allDone ? (
         <div className="flex items-center justify-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground">
-            Reviewed {sessionReviewed.got + sessionReviewed.missed} · {sessionReviewed.got} correct
+            Reviewed {sessionReviewed.got + sessionReviewed.missed} · {sessionReviewed.got} correct · {learnedCount}/{rawCards.length} learned (SM-2)
           </span>
           <button
             type="button"

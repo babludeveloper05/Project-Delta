@@ -180,7 +180,7 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
       const todayMidnight = new Date();
       todayMidnight.setHours(0, 0, 0, 0);
       const todayMs = todayMidnight.getTime();
-      const activityByDate: Record<string, { minutes: number; sessions: number }> = {};
+      const activityByDate: Record<string, { minutes: number; sessions: number; studyMinutes: number; quizMinutes: number }> = {};
       for (let off = 119; off >= 0; off--) {
         const d = new Date(todayMs - off * DAY);
         const key = dateKey(d);
@@ -190,22 +190,27 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
         const isRest = off % 9 === 0; // occasional full rest day
         const isLight = off % 6 === 0; // occasional light day
         const minutes = isRest ? 0 : isLight ? Math.round(base * 0.4) : base;
+        // Synthetic split: ~70% study, ~30% quiz
+        const studyMinutes = minutes > 0 ? Math.round(minutes * 0.7) : 0;
+        const quizMinutes = minutes > 0 ? minutes - studyMinutes : 0;
         activityByDate[key] = {
           minutes,
           sessions: minutes > 90 ? 2 : minutes > 0 ? 1 : 0,
+          studyMinutes,
+          quizMinutes,
         };
       }
       // Overlay real persisted study sessions.
       for (const ss of store.studySessions) {
         const key = dateKey(new Date(ss.completedAt));
-        const e = activityByDate[key] ?? { minutes: 0, sessions: 0 };
-        activityByDate[key] = { minutes: e.minutes + ss.minutes, sessions: e.sessions + 1 };
+        const e = activityByDate[key] ?? { minutes: 0, sessions: 0, studyMinutes: 0, quizMinutes: 0 };
+        activityByDate[key] = { minutes: e.minutes + ss.minutes, sessions: e.sessions + 1, studyMinutes: e.studyMinutes + ss.minutes, quizMinutes: e.quizMinutes };
       }
       // Overlay real quiz attempts (~15 min each).
       for (const qa of store.quizAttempts) {
         const key = dateKey(new Date(qa.takenAt));
-        const e = activityByDate[key] ?? { minutes: 0, sessions: 0 };
-        activityByDate[key] = { minutes: e.minutes + 15, sessions: e.sessions + 1 };
+        const e = activityByDate[key] ?? { minutes: 0, sessions: 0, studyMinutes: 0, quizMinutes: 0 };
+        activityByDate[key] = { minutes: e.minutes + 15, sessions: e.sessions + 1, studyMinutes: e.studyMinutes, quizMinutes: e.quizMinutes + 15 };
       }
       return { activityByDate, streak: store.streak };
     }
@@ -320,8 +325,41 @@ export function HomePage() {
 
           {/* ── Quick Stats Row ─────────────────────────── */}
           <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <GlassCard className="p-4">
+            <GlassCard className="p-4 flex flex-col gap-1">
               <Stat label="Study hours" value="23.5" accent icon={<BarChart3 className="size-3.5" />} />
+              {/* Weekly sparkline */}
+              {(() => {
+                const vals = WEEKLY_ACTIVITY.map((d) => d.minutes);
+                const max = Math.max(...vals);
+                const w = 100;
+                const h = 28;
+                const px = (i: number) => (i / (vals.length - 1)) * w;
+                const py = (i: number) => h - (vals[i] / max) * (h - 4) - 2;
+                const points = vals.map((_, i) => `${px(i)},${py(i)}`).join(' ');
+                return (
+                  <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-7 mt-1" preserveAspectRatio="none">
+                    <polyline
+                      points={points}
+                      fill="none"
+                      stroke="var(--primary)"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={0.7}
+                    />
+                    {vals.map((_, i) => (
+                      <circle
+                        key={i}
+                        cx={px(i)}
+                        cy={py(i)}
+                        r="2"
+                        fill="var(--primary)"
+                        className="delta-sparkline-dot"
+                      />
+                    ))}
+                  </svg>
+                );
+              })()}
             </GlassCard>
             <GlassCard className="p-4">
               <Stat label="Topics done" value="18" delta="+3" icon={<BookOpen className="size-3.5" />} />
@@ -336,7 +374,9 @@ export function HomePage() {
 
           {/* ── Canvas with Widget Nodes ────────────────── */}
           <motion.div variants={itemVariants}>
-            <SectionTitle title="Dashboard" subtitle="Your personalized learning overview" icon={<Sparkles className="size-5" />} />
+            <div className="delta-ring-spin rounded-xl">
+              <SectionTitle title="Dashboard" subtitle="Your personalized learning overview" icon={<Sparkles className="size-5" />} />
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
               {widgets.slice(0, 6).map((w) => (
                 <Node
@@ -375,7 +415,7 @@ export function HomePage() {
                   )}
                   style={{ backgroundColor: tint(q.color, 0.13), ['--di' as any]: i }}
                 >
-                  <span style={{ color: q.color }}>{q.icon}</span>
+                  <span style={{ color: q.color }} className="transition-transform duration-200 hover:scale-110">{q.icon}</span>
                   <span className="text-xs font-medium text-foreground">{q.label}</span>
                 </button>
               ))}

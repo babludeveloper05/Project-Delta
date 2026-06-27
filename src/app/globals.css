@@ -521,6 +521,75 @@
     border-radius: 0.5rem;
   }
 
+  /* Round 9 (R9-A) — scale bounce for calendar day click */
+  @keyframes scale-bounce {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.15); }
+    70%  { transform: scale(0.95); }
+    100% { transform: scale(1); }
+  }
+
+  /* Round 9 (R9-B) — additional polish utilities */
+
+  /* Timer completion burst — small dots radiate outward from center */
+  @keyframes delta-burst {
+    0% { transform: scale(0.5); opacity: 1; }
+    100% { transform: scale(1.8); opacity: 0; }
+  }
+  .delta-burst {
+    animation: delta-burst 0.6s ease-out forwards;
+  }
+
+  /* Gentle pulse for active/running indicators */
+  @keyframes delta-soft-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  .delta-soft-pulse {
+    animation: delta-soft-pulse 2s ease-in-out infinite;
+  }
+
+  /* Sparkline dot — tiny circle with a subtle glow */
+  .delta-sparkline-dot {
+    filter: drop-shadow(0 0 2px color-mix(in oklch, var(--primary) 50%, transparent));
+  }
+
+  /* Floating card animation — gentle hover float */
+  @keyframes delta-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  .delta-float {
+    animation: delta-float 3s ease-in-out infinite;
+  }
+
+  /* Timer completion confetti ring — positioned dots that burst outward */
+  @keyframes delta-confetti {
+    0% { transform: translate(0, 0) scale(1); opacity: 1; }
+    100% { transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.4); opacity: 0; }
+  }
+  .delta-timer-complete {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .delta-timer-complete-dot {
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    top: 50%;
+    left: 50%;
+    margin: -3px 0 0 -3px;
+    animation: delta-confetti 0.6s ease-out forwards;
+  }
+
+  /* Glow ring around circular timer when running */
+  .delta-timer-running-ring {
+    box-shadow: 0 0 12px 2px color-mix(in oklch, var(--primary) 40%, transparent);
+    animation: delta-soft-pulse 2s ease-in-out infinite;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .delta-marquee,
     .delta-live-dot,
@@ -535,9 +604,16 @@
     .delta-shine::after,
     .delta-ring-spin::before,
     .delta-pop-in,
-    .delta-skeleton {
+    .delta-skeleton,
+    .delta-burst,
+    .delta-soft-pulse,
+    .delta-sparkline-dot,
+    .delta-float,
+    .delta-timer-complete-dot,
+    .delta-timer-running-ring {
       animation: none !important;
       transition: none !important;
+      filter: none !important;
     }
   }
 }

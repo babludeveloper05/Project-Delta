@@ -141,6 +141,12 @@ export function isCardDue(schedule: Sm2Schedule | undefined, now: number = Date.
   return schedule.dueAt <= now;
 }
 
+/** A card is "learned" if it has been correctly reviewed at least 3 times (reps >= 3). */
+export function isCardLearned(schedule: Sm2Schedule | undefined): boolean {
+  if (!schedule) return false;
+  return schedule.reps >= 3;
+}
+
 /* ------------------------------------------------------------------ */
 /*  Date helpers — used by the StudyCalendar widget (Round 8)          */
 /* ------------------------------------------------------------------ */
@@ -151,4 +157,17 @@ export function dateKey(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+/** Parse a 'YYYY-MM-DD' key into a human-readable date string like "12 June 2026". */
+export function parseDateKey(key: string): string {
+  const [yStr, mStr, dStr] = key.split('-');
+  const monthNames = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+  const day = parseInt(dStr, 10);
+  const month = monthNames[parseInt(mStr, 10) - 1] ?? '';
+  const year = parseInt(yStr, 10);
+  return `${day} ${month} ${year}`;
 }

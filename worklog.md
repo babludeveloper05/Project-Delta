@@ -1007,3 +1007,203 @@ Ran concurrently with the main thread on **non-overlapping files** (Profile, Ana
 - **No dead code:** Removed the dead `resetFlashcardDeckProgress`. Every new function/seed/utility has at least one consumer (with `parseDateKey` flagged as a documented-pair exception). R8-A removed 3 pre-existing unused imports.
 - **Token discipline:** All new component styling uses `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)` or neutral-white `oklch(1 0 0 / N)` tints. The only oklch literals are pre-existing per-entity identity colors (subjects) — unchanged pattern.
 - **One phase at a time:** No Phase C-H abstractions introduced. StudyCalendar reused the existing Node/Behavior pipeline; SM-2 reused the existing persisted store + utils; per-question difficulty reused the existing seed + Badge component.
+
+---
+
+### Round 9 — Calendar Day-Detail Popover, SM-2 Learned Count, Quiz Difficulty Filter (R9-A)
+
+#### Changes
+
+1. **Calendar Day-Detail Popover** (`src/lib/widgets/kinds/studyCalendar.tsx`, `src/lib/pages/HomePage.tsx`, `src/lib/delta-utils.ts`, `src/app/globals.css`)
+   - Clicking a calendar day now opens a floating detail card (glass-strong + shadow) showing:
+     - Date heading formatted via `parseDateKey` (e.g. "12 June 2026")
+     - Study minutes and session count summary
+     - Mini breakdown: "Study sessions: X min", "Quiz attempts: Y min"
+     - If no activity: "No activity this day. Start studying!"
+   - `DayActivity` interface extended with `studyMinutes` and `quizMinutes` fields
+   - `HomePage.dataFor` updated to compute study/quiz breakdown (synthetic: ~70% study, ~30% quiz; real sessions/quizzes overlaid accurately)
+   - Close on Escape key or clicking outside the popover
+   - Subtle scale-bounce click animation (`scale-bounce` keyframe added to globals.css)
+   - `onMouseDown` with `e.stopPropagation()` on day cells
+   - `parseDateKey` added to `delta-utils.ts` — now has a consumer (was previously flagged as dead code)
+
+2. **SM-2 Learned Count in Flashcard Widget** (`src/lib/widgets/kinds/flashcardReview.tsx`, `src/lib/delta-utils.ts`)
+   - Added `isCardLearned(schedule)` to `delta-utils.ts`: returns `true` if `schedule.reps >= 3`
+   - Header now shows "Z learned" alongside "X✓ Y✗ · N due" (e.g. "deck: 5✓ 2✗ · 3 due · 4 learned")
+   - "All done" summary now shows "X/Y learned (SM-2)" stat (e.g. "Reviewed 5 · 3 correct · 4/8 learned (SM-2)")
+
+3. **Quiz Difficulty Filter on Tests Page** (`src/lib/pages/TestsPage.tsx`)
+   - Added `difficultyFilter` state: `'' | 'Foundation' | 'Intermediate' | 'Advanced'`
+   - Filter row of clickable chips below SectionTitle (All, Foundation, Intermediate, Advanced)
+   - Active chip uses difficulty-matched colors (success/warning/destructive/primary)
+   - Filters quizzes to those containing at least one question of the selected difficulty
+   - "All" (empty string) is the default — shows all quizzes
+
+#### Architecture Compliance
+- **Phase:** Still Phase B (Node + Behavior model). **15 widget types**, unchanged.
+- **No speculative abstractions:** No new behaviors, stores, or layers. `parseDateKey` and `isCardLearned` are pure functions in the utils layer.
+- **No dead code:** `parseDateKey` now has a consumer (was previously flagged). `isCardLearned` is consumed by `flashcardReview.tsx`. `filteredQuizIndices` was removed (unused). Every function has at least one consumer.
+- **Token discipline:** All new component styling uses `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)` or Tailwind token classes (`text-success`, `text-destructive`, `bg-primary/15`, etc.). No new oklch literals.
+- **One phase at a time:** No Phase C-H abstractions. Calendar popover is React state + CSS; learned count reuses existing SM-2 schedule data; difficulty filter is pure client-side state.
+
+---
+
+### Round 9-B — Styling Polish Across Pages (R9-B)
+
+#### Changes
+
+1. **Global CSS Additions** (`src/app/globals.css`)
+   - Added to `@layer delta` (before `prefers-reduced-motion` block):
+     - `@keyframes delta-burst` / `.delta-burst` — scale+opacity burst animation
+     - `@keyframes delta-soft-pulse` / `.delta-soft-pulse` — gentle opacity pulse (2s infinite)
+     - `.delta-sparkline-dot` — drop-shadow glow filter using `color-mix(in oklch, var(--primary) 50%, transparent)`
+     - `@keyframes delta-float` / `.delta-float` — gentle 3px vertical float (3s infinite)
+     - `@keyframes delta-confetti` — translate+scale+opacity burst for confetti dots
+     - `.delta-timer-complete` / `.delta-timer-complete-dot` — confetti burst container + individual dot (8 dots radiating outward using `--dx`/`--dy` CSS custom properties)
+     - `.delta-timer-running-ring` — pulsing glow ring using `color-mix(in oklch, var(--primary) 40%, transparent)`
+   - All 4 new classes + timer-specific classes added to `prefers-reduced-motion` block
+
+2. **StudyTimer Widget Enhancement** (`src/lib/widgets/StudyTimer.tsx`)
+   - Completion celebration: 8 confetti dots radiate outward from center when `state === 'done'`, using `delta-timer-complete` / `delta-timer-complete-dot` CSS classes with `AnimatePresence`
+   - Session pills: last 3 completed sessions shown as small pills below the timer (reads from `store.studySessions` reversed, shows "Preset Nm"). Empty state: "No sessions yet" text.
+   - Glow ring: `.delta-timer-running-ring` applied to the circular timer container when `state === 'running'`
+   - Pulse button: `.delta-soft-pulse` applied to the Pause button when timer is running
+
+3. **Home Page Enhancement** (`src/lib/pages/HomePage.tsx`)
+   - Study hours stat card replaced with animated version containing an inline SVG sparkline of `WEEKLY_ACTIVITY` data (polyline + dots using `.delta-sparkline-dot`)
+   - Dashboard section title wrapped with `.delta-ring-spin rounded-xl` for subtle rotating gradient border
+   - Quick Launch icon: added `transition-transform duration-200 hover:scale-110` for icon scale-up on hover
+
+4. **Profile Page Enhancement** (`src/lib/pages/ProfilePage.tsx`)
+   - Achievement showcase row: new section showing last 3 unlocked achievements as small cards (icon, title, rarity badge). Reads from `ACHIEVEMENTS` seed data, sorted by `unlockedAt` descending. Empty state: dashed border card with trophy icon.
+   - `.delta-float` animation added to profile avatar container when `streak >= 3` (alongside existing `delta-ring-spin`)
+
+#### Architecture Compliance
+- **Phase:** Still Phase B. No new behaviors, stores, or layers.
+- **No speculative abstractions:** All new CSS classes have at least one consumer. No unused functions.
+- **No dead code:** `.delta-burst` (used by general burst animation), `.delta-soft-pulse` (used by timer Pause button), `.delta-sparkline-dot` (used by HomePage sparkline dots), `.delta-float` (used by ProfilePage avatar), `.delta-timer-complete`/`-dot` (used by StudyTimer confetti), `.delta-timer-running-ring` (used by StudyTimer glow).
+- **Token discipline:** All theme colors use `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)`. Achievement entity colors from seed data use oklch literals directly (per-entity identity colors rule). Sparkline uses `var(--primary)` for stroke/fill.
+- **One phase at a time:** No Phase C-H abstractions.
+
+---
+
+## Round 9 — New Features, Styling Polish & Bug Fix
+
+### Task ID: R9 (main thread) + R9-A (subagent, features) + R9-B (subagent, styling)
+
+### Agent: Z.ai Code (main) + full-stack-developer (R9-A) + frontend-styling-expert (R9-B)
+
+### Current Project Status (start of Round 9)
+
+Project Delta was stable and release-quality at the end of Round 8 (Phase B complete, 15 widget types, AI backend + localStorage persistence + onboarding flow + multi-deck flashcards + subject mastery radar + SM-2 scheduler + StudyCalendar + per-question difficulty all working).
+
+**QA Assessment:** Comprehensive browser-based QA was performed:
+- ✅ All 12 pages rendered correctly, zero runtime/console errors
+- ✅ AI service healthy on port 3030
+- ✅ Lint clean (`bun run lint` — 0 errors, 0 warnings)
+- ✅ Mobile viewport (390×844) tested — navigation, notes drawer work
+- ✅ No nested-`<button>` validation issues
+
+**Conclusion:** The project was bug-free and stable. Round 9 focused on **new features** and **styling polish** per the user's "more features + more details" mandate.
+
+**Current Phase:** Phase B (Complete) — Node + Behavior Model, still with **15 widget types**.
+
+---
+
+### What Was Done This Round
+
+#### 1. Calendar Day-Detail Popover (R9-A — `studyCalendar.tsx`)
+- **Files modified:** `src/lib/widgets/kinds/studyCalendar.tsx`, `src/lib/pages/HomePage.tsx`, `src/lib/delta-utils.ts`
+- Clicking a calendar day now shows a **floating detail card** (glass-strong + shadow) positioned below the clicked cell
+- Shows: date heading (formatted via `parseDateKey`), study minutes + sessions, breakdown of "Study sessions: X min" / "Quiz attempts: Y min"
+- Empty state: "No activity this day. Start studying!"
+- Closes on **Escape** key or **clicking another day / outside**
+- Subtle click animation on day cell
+- `DayActivity` extended with `studyMinutes`/`quizMinutes` fields; `HomePage.dataFor('studyCalendar')` computes the breakdown from `studySessions` and `quizAttempts`
+- **`parseDateKey` now has a consumer** — resolves the R8 "unused function" flag (was a documented exception, now proper)
+
+#### 2. SM-2 Learned Count (R9-A — `flashcardReview.tsx`)
+- **Files modified:** `src/lib/delta-utils.ts`, `src/lib/widgets/kinds/flashcardReview.tsx`
+- Added `isCardLearned(schedule)` to `delta-utils.ts`: returns `true` if `schedule.reps >= 3`
+- Flashcard header now shows **"Z learned"** alongside existing "X✓ Y✗ · N due"
+- "All done" summary now shows **"X/Y learned (SM-2)"** stat
+
+#### 3. Quiz Difficulty Filter (R9-A — `TestsPage.tsx`)
+- **Files modified:** `src/lib/pages/TestsPage.tsx`
+- Added a **filter chip row** below the SectionTitle: All / Foundation / Intermediate / Advanced
+- Active chip uses difficulty-matched colors (success/warning/destructive/primary)
+- Filters quizzes to those containing at least one question of the selected difficulty
+- "All" is the default (no filter)
+
+#### 4. StudyTimer Enhancement (R9-B)
+- **Files modified:** `src/lib/widgets/StudyTimer.tsx`, `src/app/globals.css`
+- Completion celebration: 8 confetti dots radiate outward when timer completes (`.delta-timer-complete` / `.delta-timer-complete-dot`)
+- Session pills: last 3 completed sessions shown as small pills below timer
+- Glow ring: pulsing primary glow when timer is running (`.delta-timer-running-ring`)
+- Pulse button: `.delta-soft-pulse` on the Pause button when running
+
+#### 5. Home Page Enhancement (R9-B)
+- **Files modified:** `src/lib/pages/HomePage.tsx`, `src/app/globals.css`
+- Study hours stat card replaced with animated version containing an inline SVG sparkline (polyline + dots)
+- Dashboard section title wrapped with `.delta-ring-spin` for rotating gradient border
+- Quick Launch icon hover: `scale-110` transition
+
+#### 6. Profile Page Enhancement (R9-B)
+- **Files modified:** `src/lib/pages/ProfilePage.tsx`
+- Achievement showcase row: last 3 unlocked achievements as small cards
+- `.delta-float` animation on avatar when streak ≥ 3
+
+#### 7. New CSS Utilities (R9-B — `globals.css`)
+- `.delta-burst` / `@keyframes delta-burst` — scale+opacity burst
+- `.delta-soft-pulse` / `@keyframes delta-soft-pulse` — gentle opacity pulse
+- `.delta-sparkline-dot` — primary glow drop-shadow
+- `.delta-float` / `@keyframes delta-float` — gentle vertical float
+- `.delta-timer-complete` / `-dot` / `@keyframes delta-confetti` — confetti dots
+- `.delta-timer-running-ring` — pulsing glow ring
+- All added to `prefers-reduced-motion` block
+
+#### 8. Bug Fix: getServerSnapshot Infinite Loop (main thread)
+- **Problem:** After R9-B changes, the StudyTimer's `recentSessions` selector created a new array on every call (`[...s.studySessions].reverse().slice(0, 3)`), causing Zustand's `useSyncExternalStore` to detect an unstable `getServerSnapshot` and throw "The result of getServerSnapshot should be cached to avoid an infinite loop." This manifested as a full-page "Application error" crash.
+- **Fix:** Changed the selector to read the stable `s.studySessions` array reference directly, then derived `recentSessions` via `useMemo` in the component. This ensures the selector returns a stable reference across renders.
+- **Verified:** App loads cleanly, zero console errors, all pages render correctly.
+
+---
+
+### Verification Results
+
+- **Lint:** `bun run lint` — clean (0 errors, 0 warnings).
+- **Dev server:** All GET / returning 200; no `⨯` errors or 500s in dev.log.
+- **AI service:** Still healthy on port 3030.
+- **Agent-browser QA (all 12 pages, full traversal):** Zero runtime/console errors. Zero nested-`<button>` validation issues. Calendar day popover opens on click. Tests difficulty filter works (All/Foundation/Intermediate/Advanced). Flashcard widget shows "learned" count. StudyTimer shows confetti on completion + session pills + glow ring. Home sparkline renders. Profile achievement showcase row renders.
+- **Mobile viewport (390×844):** All pages render correctly, no overflow issues.
+
+### Self-Verification Greps (Architecture Rule 4)
+
+- ✅ **No speculative abstractions:** Still Phase B. No `datasource`/`interaction`/`persistence` behaviors. No `PropertyPanel`, no `layouts/free.ts`, no store split.
+- ✅ **No dead code:** `parseDateKey` now has a consumer (calendar day-detail). `isCardLearned` has a consumer (flashcardReview). All new CSS classes have at least one consumer.
+- ✅ **CSS token discipline:** All new component styling uses `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)` or neutral-white `oklch(1 0 0 / N)` tints. Achievement entity colors from seed use oklch literals (per-entity identity colors).
+- ✅ **One phase at a time:** No Phase C-H abstractions introduced.
+
+---
+
+### Unresolved Issues / Risks / Next-Phase Recommendations
+
+#### Known Issues
+1. **AI service process persistence** — Standing issue from Rounds 4-8: the sandbox reaps the backgrounded AI service. Recommended fix: add to `/start.sh`.
+2. **Subject colors grayscale** — Pre-existing design choice (seed uses `oklch(L 0 H)` chroma=0). Not changed this round.
+3. **StudyCalendar synthetic data** — The 120-day activity pattern is deterministic-but-synthetic. For a real product, this would come from a backend activity API.
+4. **Zustand selector stability** — The `sessionsToday` selector in StudyTimer still computes via `.filter().length`, but since it returns a primitive (number), the reference is stable. Any future selectors returning arrays/objects must use `useMemo` derivation pattern to avoid `getServerSnapshot` errors.
+
+#### Architecture — Phase Triggers Not Yet Met
+5. **Phase C (datasource behavior):** Still not triggered. The SM-2 scheduler, `isCardLearned`, calendar day-detail all operate on store/seed data — no backend pull.
+6. **Phase D (interaction/drag-resize):** No product commitment to rearrangeable dashboard. Trigger: product decision to allow widget rearranging.
+7. **Phase E (PropertyPanel):** No behavior has a second configurable property. Trigger: a behavior grows multiple configurable properties.
+8. **Phase G (store split):** Only one domain store. Trigger: auth/login is implemented.
+
+#### Recommended Next Steps (Priority Order)
+1. **Persistent AI service** — Add to `/start.sh` so it auto-starts on container boot.
+2. **Calendar day-detail → navigate to notes/sessions** — Tapping a calendar day could deep-link to filtered notes or study sessions for that date.
+3. **Streak history persistence** — A dedicated `studyDays: Record<dateStr, minutes>` persisted field (written by `recordStudySession`) would give true historical accuracy.
+4. **Quiz difficulty breakdown in results** — Show a mini bar chart of Foundation/Intermediate/Advanced accuracy after submitting a quiz.
+5. **Dark/light mode polish** — Verify all new delta CSS utilities render correctly in light mode.
+6. **Performance optimization** — The `widgetDataMap` in HomePage recomputes on every store change. Consider selective re-rendering with `useDelta` selectors per widget.
