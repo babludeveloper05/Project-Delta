@@ -439,6 +439,88 @@
   .delta-prose hr { border: 0; border-top: 1px solid var(--border); margin: 0.75rem 0; }
   .delta-prose h1:first-child, .delta-prose h2:first-child, .delta-prose h3:first-child, .delta-prose p:first-child { margin-top: 0; }
 
+  /* Round 8 (R8-A) — additional polish utilities */
+
+  /* Gentle moving sheen on hover — pairs with `.delta-shimmer-sweep` but
+     softer and slower (1.6s). Apply to a relatively-positioned hero card
+     with `overflow: hidden` for a subtle "lit from above" sweep. */
+  @keyframes delta-shine {
+    0%   { background-position: -150% 0; }
+    100% { background-position:  250% 0; }
+  }
+  .delta-shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .delta-shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg,
+      transparent 35%,
+      oklch(1 0 0 / 0.06) 50%,
+      transparent 65%);
+    background-size: 200% 100%;
+    background-position: -150% 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s ease-out;
+  }
+  .delta-shine:hover::after {
+    opacity: 1;
+    animation: delta-shine 1.6s ease-out;
+  }
+
+  /* Slow rotating conic-gradient ring (8s linear infinite) for "featured"
+     elements. Uses the same mask trick as `.delta-lit-edge` to render only
+     a thin ring around the element's border-radius. */
+  @keyframes delta-ring-spin {
+    to { transform: rotate(360deg); }
+  }
+  .delta-ring-spin {
+    position: relative;
+  }
+  .delta-ring-spin::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    padding: 2px;
+    background: conic-gradient(from 0deg, var(--primary), transparent 65%, var(--primary));
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: delta-ring-spin 8s linear infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Pop-in entrance — scale 0.9 + opacity 0 → 1, with a slight overshoot
+     via cubic-bezier(0.34, 1.56, 0.64, 1). For badges/notifications that
+     appear (e.g. unlocked-achievement checkmark). */
+  @keyframes delta-pop-in {
+    0%   { opacity: 0; transform: scale(0.9); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  .delta-pop-in {
+    animation: delta-pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  /* Shimmering placeholder background for loading states. Apply to a block
+     element to give it a skeleton "loading" appearance. Reuses the
+     `delta-shimmer` keyframes already defined above. */
+  .delta-skeleton {
+    background: linear-gradient(90deg,
+      oklch(1 0 0 / 0.04),
+      oklch(1 0 0 / 0.08),
+      oklch(1 0 0 / 0.04));
+    background-size: 200% 100%;
+    animation: delta-shimmer 1.6s ease-in-out infinite;
+    border-radius: 0.5rem;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .delta-marquee,
     .delta-live-dot,
@@ -449,7 +531,11 @@
     .delta-today-pulse,
     .delta-shimmer-sweep::after,
     .delta-fade-in-up,
-    .delta-card-press {
+    .delta-card-press,
+    .delta-shine::after,
+    .delta-ring-spin::before,
+    .delta-pop-in,
+    .delta-skeleton {
       animation: none !important;
       transition: none !important;
     }

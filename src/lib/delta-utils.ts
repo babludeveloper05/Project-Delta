@@ -64,3 +64,91 @@ export function initials(name: string): string {
 export function svgDataUri(svg: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Spaced repetition (SM-2) — Round 8                                 */
+/*  A lightweight SM-2 implementation tuned for binary got/missed      */
+/*  flashcard reviews. Lives in delta-utils as a pure function so the  */
+/*  store action can call it without introducing a new abstraction     */
+/*  (stays in Phase B — no datasource behavior, no backend).           */
+/* ------------------------------------------------------------------ */
+
+export interface Sm2Schedule {
+  /** Consecutive correct reviews (resets to 0 on a lapse). */
+  reps: number;
+  /** Ease factor (>= 1.3). Starts at 2.5, adjusted per review. */
+  ease: number;
+  /** Current interval in days. */
+  intervalDays: number;
+  /** When the card is next due (timestamp ms). */
+  dueAt: number;
+  /** When the card was last reviewed (timestamp ms). */
+  lastReviewedAt: number;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Compute the next SM-2 schedule for a card given the prior schedule
+ * (or undefined for a brand-new card) and whether the learner got it
+ * right. "Got it" maps to quality 5, "Review again" to quality 2.
+ * Returns a NEW object — does not mutate the input.
+ */
+export function computeSm2Schedule(
+  prev: Sm2Schedule | undefined,
+  got: boolean,
+  now: number = Date.now(),
+): Sm2Schedule {
+  const quality = got ? 5 : 2;
+  const ease = prev?.ease ?? 2.5;
+  const reps = prev?.reps ?? 0;
+
+  if (quality < 3) {
+    // Lapse: reset reps, shorten interval to 1 day (relearn), lower ease.
+    return {
+      reps: 0,
+      ease: Math.max(1.3, Math.round((ease - 0.2) * 100) / 100),
+      intervalDays: 1,
+      dueAt: now + 1 * DAY_MS,
+      lastReviewedAt: now,
+    };
+  }
+
+  const newReps = reps + 1;
+  let interval: number;
+  if (newReps === 1) interval = 1;
+  else if (newReps === 2) interval = 6;
+  else interval = Math.max(1, Math.round((prev?.intervalDays ?? 1) * ease));
+
+  // Standard SM-2 ease update (quality=5 → ease +0.1).
+  const newEase = Math.max(
+    1.3,
+    Math.round((ease + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))) * 100) / 100,
+  );
+
+  return {
+    reps: newReps,
+    ease: newEase,
+    intervalDays: interval,
+    dueAt: now + interval * DAY_MS,
+    lastReviewedAt: now,
+  };
+}
+
+/** A card is "due" if it has no schedule (never seen) or dueAt <= now. */
+export function isCardDue(schedule: Sm2Schedule | undefined, now: number = Date.now()): boolean {
+  if (!schedule) return true;
+  return schedule.dueAt <= now;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Date helpers — used by the StudyCalendar widget (Round 8)          */
+/* ------------------------------------------------------------------ */
+
+/** Local-date key 'YYYY-MM-DD' (no timezone drift). */
+export function dateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}

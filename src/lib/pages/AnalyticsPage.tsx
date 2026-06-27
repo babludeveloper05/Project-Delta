@@ -20,6 +20,7 @@ import {
 } from '@/lib/data/seed';
 import { useDelta } from '@/lib/store/delta';
 import { cn, tint } from '@/lib/delta-utils';
+import { useAnimatedNumber } from '@/hooks/use-animated-number';
 import {
   GlassCard,
   SectionTitle,
@@ -70,7 +71,6 @@ export function AnalyticsPage() {
     () => WEEKLY_ACTIVITY.reduce((s, d) => s + d.minutes, 0),
     [],
   );
-  const totalHours = (totalMinutes / 60).toFixed(1);
   const avgDaily = Math.round(totalMinutes / 7);
 
   // Weekly activity max for scaling
@@ -83,6 +83,13 @@ export function AnalyticsPage() {
   const totalQuestions = quizAttempts.reduce((s, a) => s + a.total, 0);
   const totalCorrect = quizAttempts.reduce((s, a) => s + a.score, 0);
   const accuracy = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+  // Animated count-up values for the headline stats (R8-A polish).
+  // Declared after `accuracy`/`avgDaily` so all source values are in scope.
+  const animatedHours = useAnimatedNumber(totalMinutes / 60, 900);
+  const animatedAvgDaily = useAnimatedNumber(avgDaily, 700);
+  const animatedStreak = useAnimatedNumber(streak, 800);
+  const animatedAccuracy = useAnimatedNumber(accuracy, 800);
 
   // Best subject from weakness radar
   const sortedWeakness = [...WEAKNESS_RADAR].sort((a, b) => a.score - b.score);
@@ -108,26 +115,35 @@ export function AnalyticsPage() {
 
         {/* ── Study time overview ─────────────────── */}
         <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <GlassCard className="p-4 relative overflow-hidden">
+          <GlassCard className="delta-shine p-4 relative overflow-hidden">
             <div className="absolute -right-4 -top-4 size-16 rounded-full opacity-15" style={{ background: 'radial-gradient(circle, var(--primary), transparent 70%)' }} />
-            <Stat
-              label="Total hours"
-              value={totalHours}
-              accent
-              icon={<Clock className="size-3.5" />}
-            />
+            {/* Custom layout (instead of <Stat>) so the value can use
+                `.delta-text-gradient` for a subtle foreground→primary lift. */}
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="[&_svg]:size-3.5 [&_svg]:shrink-0">
+                  <Clock className="size-3.5" />
+                </span>
+                <span className="text-xs font-medium uppercase tracking-wider">Total hours</span>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-xl font-bold tabular-nums leading-tight delta-text-gradient">
+                  {animatedHours.toFixed(1)}
+                </span>
+              </div>
+            </div>
           </GlassCard>
           <GlassCard className="p-4">
             <Stat
               label="Avg daily"
-              value={`${avgDaily}m`}
+              value={`${Math.round(animatedAvgDaily)}m`}
               icon={<Calendar className="size-3.5" />}
             />
           </GlassCard>
           <GlassCard className="p-4">
             <Stat
               label="Streak"
-              value={`${streak}`}
+              value={`${Math.round(animatedStreak)}`}
               delta="days"
               icon={<Flame className="size-3.5" />}
             />
@@ -135,7 +151,7 @@ export function AnalyticsPage() {
           <GlassCard className="p-4">
             <Stat
               label="Accuracy"
-              value={`${accuracy}%`}
+              value={`${Math.round(animatedAccuracy)}%`}
               icon={<Target className="size-3.5" />}
             />
           </GlassCard>
@@ -235,6 +251,16 @@ export function AnalyticsPage() {
                   <p className="text-sm font-semibold text-foreground">{xp.toLocaleString()} XP</p>
                   <p className="text-[11px] text-muted-foreground mt-0.5">+320 today</p>
                 </div>
+
+                {/* Next milestone — skeleton placeholder (computing). */}
+                <div className="rounded-xl p-3 bg-white/[0.03] border border-border/40">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Target className="size-3.5 text-muted-foreground" />
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Next milestone</span>
+                  </div>
+                  <div className="delta-skeleton h-3 w-3/4 mb-2" />
+                  <div className="delta-skeleton h-2.5 w-1/2" />
+                </div>
               </div>
             </GlassCard>
           </motion.div>
@@ -254,14 +280,17 @@ export function AnalyticsPage() {
 
               {/* Stacked bar */}
               <div className="flex h-3 rounded-full overflow-hidden">
-                {SUBJECT_DISTRIBUTION.map((s) => {
+                {SUBJECT_DISTRIBUTION.map((s, idx) => {
                   const total = SUBJECT_DISTRIBUTION.reduce((sum, x) => sum + x.value, 0);
                   const widthPct = (s.value / total) * 100;
                   return (
-                    <div
+                    <motion.div
                       key={s.name}
-                      className="h-full transition-all duration-500"
-                      style={{ width: `${widthPct}%`, backgroundColor: s.color }}
+                      initial={{ width: 0 }}
+                      animate={{ width: `${widthPct}%` }}
+                      transition={{ duration: 0.6, delay: 0.2 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                      className="h-full"
+                      style={{ backgroundColor: s.color }}
                       title={`${s.name}: ${s.value}h`}
                     />
                   );
@@ -270,11 +299,11 @@ export function AnalyticsPage() {
 
               {/* Legend with bars */}
               <div className="space-y-3 pt-2">
-                {SUBJECT_DISTRIBUTION.map((s) => {
+                {SUBJECT_DISTRIBUTION.map((s, idx) => {
                   const maxVal = Math.max(...SUBJECT_DISTRIBUTION.map((x) => x.value));
                   const pct = (s.value / maxVal) * 100;
                   return (
-                    <div key={s.name} className="space-y-1.5">
+                    <div key={s.name} className="delta-lit-edge delta-card-press hover:-translate-y-0.5 transition-transform space-y-1.5 rounded-lg">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <span className="size-2.5 rounded-sm" style={{ background: s.color }} />
@@ -283,9 +312,12 @@ export function AnalyticsPage() {
                         <span className="text-xs font-semibold text-foreground tabular-nums">{s.value}h</span>
                       </div>
                       <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{ width: `${pct}%`, backgroundColor: s.color }}
+                        <motion.div
+                          initial={{ width: 0 }}
+                          animate={{ width: `${pct}%` }}
+                          transition={{ duration: 0.6, delay: 0.3 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                          className="h-full rounded-full"
+                          style={{ backgroundColor: s.color }}
                         />
                       </div>
                     </div>
@@ -372,10 +404,11 @@ export function AnalyticsPage() {
                       <span
                         key={di}
                         className={cn(
-                          'flex-1 aspect-square rounded-sm min-w-4 transition-all duration-150 cursor-default',
+                          'delta-fade-in-up flex-1 aspect-square rounded-sm min-w-4 transition-all duration-150 cursor-default',
                           'hover:ring-1 hover:ring-primary/50 hover:scale-110 hover:shadow-[0_0_8px_color-mix(in_oklch,var(--primary)_55%,transparent)] hover:z-10 relative',
                           HEATMAP_LEVELS[val]?.bg ?? HEATMAP_LEVELS[0].bg,
                         )}
+                        style={{ ['--di' as any]: Math.min(wi * 7 + di, 8) }}
                         onMouseEnter={() => setHeatmapHover({ week: wi, day: di, val })}
                         onMouseLeave={() => setHeatmapHover(null)}
                       />

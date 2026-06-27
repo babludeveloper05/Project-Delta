@@ -15,7 +15,8 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useDelta } from '@/lib/store/delta';
-import { cn, initials } from '@/lib/delta-utils';
+import { cn } from '@/lib/delta-utils';
+import { useAnimatedNumber } from '@/hooks/use-animated-number';
 import { fmtRelative } from '@/lib/data/seed';
 import { Time } from '@/components/Time';
 import {
@@ -59,8 +60,12 @@ export function ProfilePage() {
 
   // Study-session summaries (persisted store data).
   const totalFocusMinutes = studySessions.reduce((s, x) => s + x.minutes, 0);
-  const totalFocusHours = (totalFocusMinutes / 60).toFixed(1);
   const recentSessions = [...studySessions].reverse().slice(0, 5);
+
+  // Animated count-up values for the headline stats (R8-A polish).
+  const animatedXp = useAnimatedNumber(xp, 1000);
+  const animatedStreak = useAnimatedNumber(streak, 800);
+  const animatedHours = useAnimatedNumber(totalFocusMinutes / 60, 900);
 
   // ── Streak heatmap data (deterministic 30-day grid) ───────────────
   // Derives a stable "activity level" per day for the last 30 days from
@@ -130,8 +135,16 @@ export function ProfilePage() {
       >
         {/* ── Profile header ─────────────────────── */}
         <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 flex flex-col sm:flex-row items-center gap-6">
-            <Avatar name={profile.name} size={16} color={profile.avatarColor} ring />
+          <GlassCard className="delta-shine p-6 flex flex-col sm:flex-row items-center gap-6">
+            <div className={cn('relative shrink-0', streak >= 3 && 'delta-ring-spin rounded-full')}>
+              <Avatar name={profile.name} size={16} color={profile.avatarColor} ring />
+              {streak >= 3 && (
+                <span className="delta-pulse-glow absolute bottom-0 right-0 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-warning text-warning-foreground text-[0.55rem] font-bold uppercase tracking-wider shadow-lg ring-2 ring-background whitespace-nowrap">
+                  <Flame className="size-2.5 delta-flame" />
+                  On Fire
+                </span>
+              )}
+            </div>
             <div className="text-center sm:text-left flex-1">
               <h1 className="text-2xl font-bold text-foreground">{profile.name}</h1>
               <p className="text-sm text-muted-foreground mt-0.5">{profile.handle}</p>
@@ -154,18 +167,28 @@ export function ProfilePage() {
           <GlassCard className="p-4">
             <Stat
               label="Streak"
-              value={streak}
+              value={Math.round(animatedStreak)}
               accent
               delta="days"
-              icon={<Flame className="size-3.5" />}
+              icon={<Flame className="size-3.5 delta-flame" />}
             />
           </GlassCard>
           <GlassCard className="p-4">
-            <Stat
-              label="XP"
-              value={xp.toLocaleString()}
-              icon={<Trophy className="size-3.5" />}
-            />
+            {/* Custom layout (instead of <Stat>) so the XP value can use
+                `.delta-text-gradient` for a subtle foreground→primary lift. */}
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5 text-muted-foreground">
+                <span className="[&_svg]:size-3.5 [&_svg]:shrink-0">
+                  <Trophy className="size-3.5" />
+                </span>
+                <span className="text-xs font-medium uppercase tracking-wider">XP</span>
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span className="text-xl font-bold tabular-nums leading-tight delta-text-gradient">
+                  {Math.round(animatedXp).toLocaleString()}
+                </span>
+              </div>
+            </div>
           </GlassCard>
           <GlassCard className="p-4">
             <Stat
@@ -347,7 +370,7 @@ export function ProfilePage() {
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-lg font-bold delta-text-gradient tabular-nums">{totalFocusHours}h</p>
+                <p className="text-lg font-bold delta-text-gradient tabular-nums">{animatedHours.toFixed(1)}h</p>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider">total focus</p>
               </div>
             </div>

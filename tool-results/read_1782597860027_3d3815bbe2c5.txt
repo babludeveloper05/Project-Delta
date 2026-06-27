@@ -1,0 +1,863 @@
+     1→/* ------------------------------------------------------------------ */
+     2→/*  Project Delta — Seed Data                                          */
+     3→/*  All demo content for syllabus, library, live, tests, analytics,    */
+     4→/*  leaderboard, achievements. Pages import from here.                  */
+     5→/* ------------------------------------------------------------------ */
+     6→
+     7→export interface Subject {
+     8→  id: string;
+     9→  name: string;
+    10→  color: string; // oklch
+    11→  glyph: string;
+    12→  progress: number; // 0..1
+    13→  chapters: Chapter[];
+    14→}
+    15→
+    16→export interface Chapter {
+    17→  id: string;
+    18→  title: string;
+    19→  progress: number;
+    20→  topics: { id: string; title: string; done: boolean; minutes: number }[];
+    21→}
+    22→
+    23→export const SUBJECTS: Subject[] = [
+    24→  {
+    25→    id: 'physics',
+    26→    name: 'Physics',
+    27→    color: 'oklch(0.78 0 65)',
+    28→    glyph: '⚛',
+    29→    progress: 0.68,
+    30→    chapters: [
+    31→      {
+    32→        id: 'p1',
+    33→        title: 'Kinematics',
+    34→        progress: 1,
+    35→        topics: [
+    36→          { id: 'p1t1', title: 'Motion in a straight line', done: true, minutes: 42 },
+    37→          { id: 'p1t2', title: 'Relative velocity', done: true, minutes: 28 },
+    38→          { id: 'p1t3', title: 'Projectile motion', done: true, minutes: 56 }
+    39→        ]
+    40→      },
+    41→      {
+    42→        id: 'p2',
+    43→        title: 'Laws of Motion',
+    44→        progress: 1,
+    45→        topics: [
+    46→          { id: 'p2t1', title: "Newton's laws", done: true, minutes: 38 },
+    47→          { id: 'p2t2', title: 'Friction', done: true, minutes: 44 },
+    48→          { id: 'p2t3', title: 'Pseudo forces', done: true, minutes: 22 }
+    49→        ]
+    50→      },
+    51→      {
+    52→        id: 'p3',
+    53→        title: 'Rotational Dynamics',
+    54→        progress: 0.62,
+    55→        topics: [
+    56→          { id: 'p3t1', title: 'Moment of inertia', done: true, minutes: 64 },
+    57→          { id: 'p3t2', title: 'Torque & angular momentum', done: true, minutes: 48 },
+    58→          { id: 'p3t3', title: 'Rolling motion', done: false, minutes: 52 },
+    59→          { id: 'p3t4', title: 'Top precession', done: false, minutes: 38 }
+    60→        ]
+    61→      },
+    62→      {
+    63→        id: 'p4',
+    64→        title: 'Gravitation',
+    65→        progress: 0.15,
+    66→        topics: [
+    67→          { id: 'p4t1', title: "Kepler's laws", done: true, minutes: 30 },
+    68→          { id: 'p4t2', title: 'Gravitational field', done: false, minutes: 46 },
+    69→          { id: 'p4t3', title: 'Satellites & escape velocity', done: false, minutes: 40 }
+    70→        ]
+    71→      },
+    72→      {
+    73→        id: 'p5',
+    74→        title: 'Thermodynamics',
+    75→        progress: 0,
+    76→        topics: [
+    77→          { id: 'p5t1', title: 'Zeroth & first law', done: false, minutes: 44 },
+    78→          { id: 'p5t2', title: 'Second law & entropy', done: false, minutes: 58 },
+    79→          { id: 'p5t3', title: 'Carnot cycle', done: false, minutes: 50 }
+    80→        ]
+    81→      }
+    82→    ]
+    83→  },
+    84→  {
+    85→    id: 'chemistry',
+    86→    name: 'Chemistry',
+    87→    color: 'oklch(0.72 0 160)',
+    88→    glyph: '🧪',
+    89→    progress: 0.54,
+    90→    chapters: [
+    91→      {
+    92→        id: 'c1',
+    93→        title: 'Atomic Structure',
+    94→        progress: 1,
+    95→        topics: [
+    96→          { id: 'c1t1', title: 'Bohr model', done: true, minutes: 36 },
+    97→          { id: 'c1t2', title: 'Quantum numbers', done: true, minutes: 42 },
+    98→          { id: 'c1t3', title: 'Orbitals & shapes', done: true, minutes: 38 }
+    99→        ]
+   100→      },
+   101→      {
+   102→        id: 'c2',
+   103→        title: 'Chemical Bonding',
+   104→        progress: 0.85,
+   105→        topics: [
+   106→          { id: 'c2t1', title: 'VSEPR theory', done: true, minutes: 44 },
+   107→          { id: 'c2t2', title: 'Hybridization', done: true, minutes: 50 },
+   108→          { id: 'c2t3', title: 'Molecular orbital theory', done: false, minutes: 64 }
+   109→        ]
+   110→      },
+   111→      {
+   112→        id: 'c3',
+   113→        title: 'Thermodynamics (Chem)',
+   114→        progress: 0.4,
+   115→        topics: [
+   116→          { id: 'c3t1', title: "Enthalpy & Hess's law", done: true, minutes: 48 },
+   117→          { id: 'c3t2', title: 'Entropy & Gibbs energy', done: false, minutes: 56 },
+   118→          { id: 'c3t3', title: 'Spontaneity', done: false, minutes: 40 }
+   119→        ]
+   120→      },
+   121→      {
+   122→        id: 'c4',
+   123→        title: 'Organic — Basics',
+   124→        progress: 0.3,
+   125→        topics: [
+   126→          { id: 'c4t1', title: 'IUPAC nomenclature', done: true, minutes: 52 },
+   127→          { id: 'c4t2', title: 'Isomerism', done: false, minutes: 60 },
+   128→          { id: 'c4t3', title: 'Reaction mechanisms', done: false, minutes: 70 }
+   129→        ]
+   130→      }
+   131→    ]
+   132→  },
+   133→  {
+   134→    id: 'math',
+   135→    name: 'Mathematics',
+   136→    color: 'oklch(0.8 0 300)',
+   137→    glyph: '∑',
+   138→    progress: 0.71,
+   139→    chapters: [
+   140→      {
+   141→        id: 'm1',
+   142→        title: 'Calculus — Differential',
+   143→        progress: 1,
+   144→        topics: [
+   145→          { id: 'm1t1', title: 'Limits & continuity', done: true, minutes: 58 },
+   146→          { id: 'm1t2', title: 'Differentiation rules', done: true, minutes: 64 },
+   147→          { id: 'm1t3', title: 'Applications of derivatives', done: true, minutes: 72 }
+   148→        ]
+   149→      },
+   150→      {
+   151→        id: 'm2',
+   152→        title: 'Calculus — Integral',
+   153→        progress: 0.78,
+   154→        topics: [
+   155→          { id: 'm2t1', title: 'Indefinite integrals', done: true, minutes: 60 },
+   156→          { id: 'm2t2', title: 'Definite integrals', done: true, minutes: 56 },
+   157→          { id: 'm2t3', title: 'Area under curves', done: false, minutes: 48 }
+   158→        ]
+   159→      },
+   160→      {
+   161→        id: 'm3',
+   162→        title: 'Probability',
+   163→        progress: 0.55,
+   164→        topics: [
+   165→          { id: 'm3t1', title: 'Conditional probability', done: true, minutes: 44 },
+   166→          { id: 'm3t2', title: "Bayes' theorem", done: true, minutes: 52 },
+   167→          { id: 'm3t3', title: 'Random variables', done: false, minutes: 60 },
+   168→          { id: 'm3t4', title: 'Distributions', done: false, minutes: 50 }
+   169→        ]
+   170→      },
+   171→      {
+   172→        id: 'm4',
+   173→        title: 'Coordinate Geometry',
+   174→        progress: 0.5,
+   175→        topics: [
+   176→          { id: 'm4t1', title: 'Straight lines', done: true, minutes: 40 },
+   177→          { id: 'm4t2', title: 'Circles', done: true, minutes: 46 },
+   178→          { id: 'm4t3', title: 'Conic sections', done: false, minutes: 80 }
+   179→        ]
+   180→      }
+   181→    ]
+   182→  }
+   183→];
+   184→
+   185→/* ------------------------------------------------------------------ */
+   186→/*  Library — videos                                                   */
+   187→/* ------------------------------------------------------------------ */
+   188→
+   189→export interface VideoItem {
+   190→  id: string;
+   191→  title: string;
+   192→  subject: string;
+   193→  chapter: string;
+   194→  duration: number; // seconds
+   195→  watched: number; // seconds
+   196→  thumbnail: string; // gradient css
+   197→  instructor: string;
+   198→  difficulty: 'Foundation' | 'Intermediate' | 'Advanced';
+   199→}
+   200→
+   201→export const VIDEOS: VideoItem[] = [
+   202→  {
+   203→    id: 'v1',
+   204→    title: 'Rolling Motion — Intuition & Derivation',
+   205→    subject: 'Physics',
+   206→    chapter: 'Rotational Dynamics',
+   207→    duration: 1840,
+   208→    watched: 1120,
+   209→    thumbnail: 'linear-gradient(135deg, oklch(0.78 0 65), oklch(0.55 0 25))',
+   210→    instructor: 'Prof. R. Subramanian',
+   211→    difficulty: 'Advanced'
+   212→  },
+   213→  {
+   214→    id: 'v2',
+   215→    title: 'Moment of Inertia — Composite Bodies',
+   216→    subject: 'Physics',
+   217→    chapter: 'Rotational Dynamics',
+   218→    duration: 1420,
+   219→    watched: 1420,
+   220→    thumbnail: 'linear-gradient(135deg, oklch(0.7 0 35), oklch(0.55 0 65))',
+   221→    instructor: 'Prof. R. Subramanian',
+   222→    difficulty: 'Intermediate'
+   223→  },
+   224→  {
+   225→    id: 'v3',
+   226→    title: 'Hybridization Demystified — sp, sp², sp³',
+   227→    subject: 'Chemistry',
+   228→    chapter: 'Chemical Bonding',
+   229→    duration: 980,
+   230→    watched: 540,
+   231→    thumbnail: 'linear-gradient(135deg, oklch(0.72 0 160), oklch(0.55 0 200))',
+   232→    instructor: 'Dr. Anjali Verma',
+   233→    difficulty: 'Foundation'
+   234→  },
+   235→  {
+   236→    id: 'v4',
+   237→    title: 'Molecular Orbital Theory — Why O₂ is paramagnetic',
+   238→    subject: 'Chemistry',
+   239→    chapter: 'Chemical Bonding',
+   240→    duration: 1680,
+   241→    watched: 0,
+   242→    thumbnail: 'linear-gradient(135deg, oklch(0.65 0 180), oklch(0.5 0 160))',
+   243→    instructor: 'Dr. Anjali Verma',
+   244→    difficulty: 'Advanced'
+   245→  },
+   246→  {
+   247→    id: 'v5',
+   248→    title: "Bayes' Theorem — Disease Testing Walkthrough",
+   249→    subject: 'Math',
+   250→    chapter: 'Probability',
+   251→    duration: 1240,
+   252→    watched: 720,
+   253→    thumbnail: 'linear-gradient(135deg, oklch(0.8 0 300), oklch(0.6 0 340))',
+   254→    instructor: 'Shri. K. Iyer',
+   255→    difficulty: 'Intermediate'
+   256→  },
+   257→  {
+   258→    id: 'v6',
+   259→    title: 'Conic Sections — Parabola Deep Dive',
+   260→    subject: 'Math',
+   261→    chapter: 'Coordinate Geometry',
+   262→    duration: 2100,
+   263→    watched: 0,
+   264→    thumbnail: 'linear-gradient(135deg, oklch(0.78 0 280), oklch(0.55 0 320))',
+   265→    instructor: 'Shri. K. Iyer',
+   266→    difficulty: 'Advanced'
+   267→  },
+   268→  {
+   269→    id: 'v7',
+   270→    title: 'Carnot Cycle — The Ideal Heat Engine',
+   271→    subject: 'Physics',
+   272→    chapter: 'Thermodynamics',
+   273→    duration: 1520,
+   274→    watched: 0,
+   275→    thumbnail: 'linear-gradient(135deg, oklch(0.78 0 45), oklch(0.6 0 15))',
+   276→    instructor: 'Prof. R. Subramanian',
+   277→    difficulty: 'Intermediate'
+   278→  },
+   279→  {
+   280→    id: 'v8',
+   281→    title: 'IUPAC Nomenclature — Master the Rules',
+   282→    subject: 'Chemistry',
+   283→    chapter: 'Organic — Basics',
+   284→    duration: 1100,
+   285→    watched: 1100,
+   286→    thumbnail: 'linear-gradient(135deg, oklch(0.75 0 140), oklch(0.55 0 160))',
+   287→    instructor: 'Dr. Anjali Verma',
+   288→    difficulty: 'Foundation'
+   289→  }
+   290→];
+   291→
+   292→/* ------------------------------------------------------------------ */
+   293→/*  Live sessions                                                      */
+   294→/* ------------------------------------------------------------------ */
+   295→
+   296→export interface LiveSession {
+   297→  id: string;
+   298→  title: string;
+   299→  subject: string;
+   300→  instructor: string;
+   301→  startsAt: number;
+   302→  duration: number; // minutes
+   303→  status: 'live' | 'upcoming' | 'replay';
+   304→  viewers?: number;
+   305→  color: string;
+   306→}
+   307→
+   308→const now = Date.now();
+   309→export const LIVE_SESSIONS: LiveSession[] = [
+   310→  {
+   311→    id: 'l1',
+   312→    title: 'Rotational Dynamics — Live Problem Marathon',
+   313→    subject: 'Physics',
+   314→    instructor: 'Prof. R. Subramanian',
+   315→    startsAt: now - 1000 * 60 * 12,
+   316→    duration: 90,
+   317→    status: 'live',
+   318→    viewers: 1284,
+   319→    color: 'oklch(0.78 0 65)'
+   320→  },
+   321→  {
+   322→    id: 'l2',
+   323→    title: 'Doubt Smash — Organic Reactions',
+   324→    subject: 'Chemistry',
+   325→    instructor: 'Dr. Anjali Verma',
+   326→    startsAt: now + 1000 * 60 * 60 * 2,
+   327→    duration: 60,
+   328→    status: 'upcoming',
+   329→    color: 'oklch(0.72 0 160)'
+   330→  },
+   331→  {
+   332→    id: 'l3',
+   333→    title: 'Probability — Conditional + Bayes Workshop',
+   334→    subject: 'Math',
+   335→    instructor: 'Shri. K. Iyer',
+   336→    startsAt: now + 1000 * 60 * 60 * 5,
+   337→    duration: 75,
+   338→    status: 'upcoming',
+   339→    color: 'oklch(0.8 0 300)'
+   340→  },
+   341→  {
+   342→    id: 'l4',
+   343→    title: 'Gravitation — Orbital Mechanics',
+   344→    subject: 'Physics',
+   345→    instructor: 'Prof. R. Subramanian',
+   346→    startsAt: now + 1000 * 60 * 60 * 24,
+   347→    duration: 90,
+   348→    status: 'upcoming',
+   349→    color: 'oklch(0.78 0 65)'
+   350→  },
+   351→  {
+   352→    id: 'l5',
+   353→    title: 'Replay — JEE 2025 Paper Analysis',
+   354→    subject: 'All',
+   355→    instructor: 'Delta Faculty',
+   356→    startsAt: now - 1000 * 60 * 60 * 24 * 2,
+   357→    duration: 120,
+   358→    status: 'replay',
+   359→    color: 'oklch(0.6 0 60)'
+   360→  }
+   361→];
+   362→
+   363→/* ------------------------------------------------------------------ */
+   364→/*  Quizzes / Tests                                                    */
+   365→/* ------------------------------------------------------------------ */
+   366→
+   367→export interface QuizQuestion {
+   368→  id: string;
+   369→  prompt: string;
+   370→  options: string[];
+   371→  correctIndex: number;
+   372→  explanation: string;
+   373→  subject: string;
+   374→}
+   375→
+   376→export interface Quiz {
+   377→  id: string;
+   378→  title: string;
+   379→  subject: string;
+   380→  difficulty: 'Foundation' | 'Intermediate' | 'Advanced';
+   381→  questions: QuizQuestion[];
+   382→  bestScore: number | null;
+   383→}
+   384→
+   385→export const QUIZZES: Quiz[] = [
+   386→  {
+   387→    id: 'q1',
+   388→    title: 'Rotational Dynamics — Quick Check',
+   389→    subject: 'Physics',
+   390→    difficulty: 'Intermediate',
+   391→    bestScore: 8,
+   392→    questions: [
+   393→      {
+   394→        id: 'q1a',
+   395→        prompt:
+   396→          'A solid cylinder rolls without slipping down an incline of angle θ. What is its linear acceleration?',
+   397→        options: ['g sinθ', '(2/3) g sinθ', '(1/2) g sinθ', '(5/7) g sinθ'],
+   398→        correctIndex: 1,
+   399→        explanation:
+   400→          'For a solid cylinder, I = ½mr². Using a = g sinθ / (1 + I/(mr²)) = g sinθ / (1 + ½) = (2/3) g sinθ.',
+   401→        subject: 'Physics'
+   402→      },
+   403→      {
+   404→        id: 'q1b',
+   405→        prompt: 'The moment of inertia of a thin uniform rod about its center, perpendicular to its length, is:',
+   406→        options: ['(1/12) M L²', '(1/3) M L²', '(1/2) M L²', 'M L²'],
+   407→        correctIndex: 0,
+   408→        explanation:
+   409→          'Standard result: I_center = (1/12) M L². About one end it becomes (1/3) M L² (parallel axis theorem).',
+   410→        subject: 'Physics'
+   411→      },
+   412→      {
+   413→        id: 'q1c',
+   414→        prompt: 'An ice skater pulls her arms in. Her angular velocity increases because:',
+   415→        options: [
+   416→          'Her moment of inertia increases',
+   417→          'External torque acts on her',
+   418→          'Angular momentum is conserved while I decreases',
+   419→          'Friction with the ice decreases'
+   420→        ],
+   421→        correctIndex: 2,
+   422→        explanation:
+   423→          'No external torque → L = Iω is conserved. When she pulls her arms in, I decreases, so ω must increase to keep L constant.',
+   424→        subject: 'Physics'
+   425→      },
+   426→      {
+   427→        id: 'q1d',
+   428→        prompt:
+   429→          'A ring and a solid disc of the same mass and radius roll down the same incline. Which reaches the bottom first?',
+   430→        options: ['The ring', 'The solid disc', 'Both simultaneously', 'Depends on the angle'],
+   431→        correctIndex: 1,
+   432→        explanation:
+   433→          "Solid disc has smaller I/(mr²) = ½ vs ring's 1. Smaller I → more energy goes to translation → greater acceleration → reaches first.",
+   434→        subject: 'Physics'
+   435→      },
+   436→      {
+   437→        id: 'q1e',
+   438→        prompt: 'The SI unit of angular momentum is:',
+   439→        options: ['kg·m/s', 'kg·m²/s', 'kg·m/s²', 'kg·m²/s²'],
+   440→        correctIndex: 1,
+   441→        explanation: 'L = Iω → (kg·m²)(s⁻¹) = kg·m²/s.',
+   442→        subject: 'Physics'
+   443→      }
+   444→    ]
+   445→  },
+   446→  {
+   447→    id: 'q2',
+   448→    title: 'Chemical Bonding — MOT & VSEPR',
+   449→    subject: 'Chemistry',
+   450→    difficulty: 'Advanced',
+   451→    bestScore: 7,
+   452→    questions: [
+   453→      {
+   454→        id: 'q2a',
+   455→        prompt: 'According to VSEPR, the shape of SF₄ is:',
+   456→        options: ['Tetrahedral', 'See-saw', 'Square planar', 'Trigonal bipyramidal'],
+   457→        correctIndex: 1,
+   458→        explanation:
+   459→          'SF₄ has 4 bond pairs + 1 lone pair on S (AX₄E). The lone pair occupies an equatorial position → see-saw shape.',
+   460→        subject: 'Chemistry'
+   461→      },
+   462→      {
+   463→        id: 'q2b',
+   464→        prompt: 'Which species is paramagnetic according to MOT?',
+   465→        options: ['N₂', 'O₂', 'F₂', 'C₂'],
+   466→        correctIndex: 1,
+   467→        explanation:
+   468→          'O₂ has 2 unpaired electrons in π* antibonding orbitals → paramagnetic. MOT successfully predicts this where valence-bond theory fails.',
+   469→        subject: 'Chemistry'
+   470→      },
+   471→      {
+   472→        id: 'q2c',
+   473→        prompt: 'The hybridization of carbon in CO₂ is:',
+   474→        options: ['sp', 'sp²', 'sp³', 'sp³d'],
+   475→        correctIndex: 0,
+   476→        explanation: 'CO₂ is O=C=O, linear. Two electron domains around C → sp hybridization.',
+   477→        subject: 'Chemistry'
+   478→      },
+   479→      {
+   480→        id: 'q2d',
+   481→        prompt: 'Bond order of N₂⁻ (compared to N₂) is:',
+   482→        options: ['Higher', 'Lower', 'Same', 'Zero'],
+   483→        correctIndex: 1,
+   484→        explanation: "Adding an electron to N₂'s π* antibonding orbital decreases bond order from 3 to 2.5.",
+   485→        subject: 'Chemistry'
+   486→      },
+   487→      {
+   488→        id: 'q2e',
+   489→        prompt: 'Which has the largest bond angle?',
+   490→        options: ['CH₄', 'NH₃', 'H₂O', 'BF₃'],
+   491→        correctIndex: 3,
+   492→        explanation: 'BF₃ is trigonal planar (120°) > CH₄ (109.5°) > NH₃ (107°) > H₂O (104.5°).',
+   493→        subject: 'Chemistry'
+   494→      }
+   495→    ]
+   496→  },
+   497→  {
+   498→    id: 'q3',
+   499→    title: 'Probability — Bayes & Conditional',
+   500→    subject: 'Math',
+   501→    difficulty: 'Intermediate',
+   502→    bestScore: 9,
+   503→    questions: [
+   504→      {
+   505→        id: 'q3a',
+   506→        prompt: 'P(A) = 0.3, P(B) = 0.4, P(A∩B) = 0.12. Are A and B independent?',
+   507→        options: ['Yes', 'No', 'Cannot determine', 'They are mutually exclusive'],
+   508→        correctIndex: 0,
+   509→        explanation: 'P(A)·P(B) = 0.3 × 0.4 = 0.12 = P(A∩B) → independent.',
+   510→        subject: 'Math'
+   511→      },
+   512→      {
+   513→        id: 'q3b',
+   514→        prompt:
+   515→          'A disease affects 1 in 1000. A test is 99% accurate (both directions). You test positive. P(disease | +) ≈ ?',
+   516→        options: ['99%', 'about 9%', 'about 1%', 'about 50%'],
+   517→        correctIndex: 1,
+   518→        explanation:
+   519→          'Bayes: P(D|+) = P(+|D)·P(D) / P(+). P(+) = 0.99·0.001 + 0.01·0.999 ≈ 0.01098. P(D|+) = 0.99·0.001/0.01098 ≈ 0.09 → about 9%.',
+   520→        subject: 'Math'
+   521→      },
+   522→      {
+   523→        id: 'q3c',
+   524→        prompt: 'Two fair dice are rolled. P(sum = 7 | sum is odd)?',
+   525→        options: ['1/3', '1/4', '2/9', '6/36'],
+   526→        correctIndex: 0,
+   527→        explanation:
+   528→          'Odd sums: 3,5,7,9,11 with 2+4+6+4+2 = 18 outcomes. Sum=7 has 6 outcomes. P = 6/18 = 1/3.',
+   529→        subject: 'Math'
+   530→      },
+   531→      {
+   532→        id: 'q3d',
+   533→        prompt: 'X ~ B(n, p). Variance of X is:',
+   534→        options: ['np', 'np(1-p)', 'np²', 'n p (1-p)²'],
+   535→        correctIndex: 1,
+   536→        explanation: 'Binomial variance = np(1-p). Mean = np.',
+   537→        subject: 'Math'
+   538→      },
+   539→      {
+   540→        id: 'q3e',
+   541→        prompt: 'If P(A) = 0, then A is:',
+   542→        options: [
+   543→          'Impossible event',
+   544→          'Certain event',
+   545→          'Independent of all B',
+   546→          'Both impossible and independent of all B'
+   547→        ],
+   548→        correctIndex: 3,
+   549→        explanation:
+   550→          'P(A)=0 → impossible. And P(A∩B) ≤ P(A) = 0 = P(A)·P(B), so A is independent of every B as well.',
+   551→        subject: 'Math'
+   552→      }
+   553→    ]
+   554→  }
+   555→];
+   556→
+   557→/* ------------------------------------------------------------------ */
+   558→/*  Leaderboard                                                        */
+   559→/* ------------------------------------------------------------------ */
+   560→
+   561→export interface LeaderEntry {
+   562→  rank: number;
+   563→  name: string;
+   564→  handle: string;
+   565→  xp: number;
+   566→  streak: number;
+   567→  accuracy: number;
+   568→  avatarColor: string;
+   569→  trend: 'up' | 'down' | 'flat';
+   570→  delta: number;
+   571→  isYou?: boolean;
+   572→}
+   573→
+   574→export const LEADERBOARD: LeaderEntry[] = [
+   575→  { rank: 1, name: 'Ishaan Gupta', handle: '@ishaan.grind', xp: 18420, streak: 92, accuracy: 0.91, avatarColor: 'oklch(0.78 0 25)', trend: 'up', delta: 2 },
+   576→  { rank: 2, name: 'Saanvi Reddy', handle: '@saanvi.r', xp: 17890, streak: 78, accuracy: 0.89, avatarColor: 'oklch(0.78 0 300)', trend: 'flat', delta: 0 },
+   577→  { rank: 3, name: 'Vihaan Kapoor', handle: '@vihaan.k', xp: 17210, streak: 64, accuracy: 0.87, avatarColor: 'oklch(0.78 0 160)', trend: 'up', delta: 1 },
+   578→  { rank: 4, name: 'Aarav Mehta', handle: '@aarav.learning', xp: 12840, streak: 47, accuracy: 0.83, avatarColor: 'oklch(0.72 0 35)', trend: 'up', delta: 3, isYou: true },
+   579→  { rank: 5, name: 'Diya Sharma', handle: '@diya.s', xp: 12680, streak: 52, accuracy: 0.81, avatarColor: 'oklch(0.78 0 200)', trend: 'down', delta: -2 },
+   580→  { rank: 6, name: 'Arjun Nair', handle: '@arjun.n', xp: 12110, streak: 41, accuracy: 0.79, avatarColor: 'oklch(0.7 0 280)', trend: 'up', delta: 1 },
+   581→  { rank: 7, name: 'Ananya Iyer', handle: '@ananya.i', xp: 11890, streak: 38, accuracy: 0.85, avatarColor: 'oklch(0.78 0 90)', trend: 'flat', delta: 0 },
+   582→  { rank: 8, name: 'Kabir Singh', handle: '@kabir.s', xp: 11420, streak: 33, accuracy: 0.77, avatarColor: 'oklch(0.7 0 140)', trend: 'down', delta: -1 },
+   583→  { rank: 9, name: 'Myra Joshi', handle: '@myra.j', xp: 10980, streak: 29, accuracy: 0.82, avatarColor: 'oklch(0.78 0 320)', trend: 'up', delta: 2 },
+   584→  { rank: 10, name: 'Reyansh Rao', handle: '@reyansh.r', xp: 10420, streak: 26, accuracy: 0.74, avatarColor: 'oklch(0.7 0 60)', trend: 'flat', delta: 0 },
+   585→  { rank: 11, name: 'Aanya Malhotra', handle: '@aanya.m', xp: 9870, streak: 22, accuracy: 0.78, avatarColor: 'oklch(0.78 0 180)', trend: 'up', delta: 1 },
+   586→  { rank: 12, name: 'Ved Bhat', handle: '@ved.b', xp: 9420, streak: 19, accuracy: 0.71, avatarColor: 'oklch(0.7 0 220)', trend: 'down', delta: -3 }
+   587→];
+   588→
+   589→/* ------------------------------------------------------------------ */
+   590→/*  Achievements / Wins                                                */
+   591→/* ------------------------------------------------------------------ */
+   592→
+   593→export interface Achievement {
+   594→  id: string;
+   595→  title: string;
+   596→  description: string;
+   597→  icon: string;
+   598→  color: string;
+   599→  unlocked: boolean;
+   600→  unlockedAt?: number;
+   601→  progress?: number;
+   602→  rarity: 'common' | 'rare' | 'epic' | 'legendary';
+   603→}
+   604→
+   605→export const ACHIEVEMENTS: Achievement[] = [
+   606→  { id: 'a1', title: 'First Steps', description: 'Complete your first lesson', icon: '🌱', color: 'oklch(0.72 0 140)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*90, rarity: 'common' },
+   607→  { id: 'a2', title: 'Week Warrior', description: 'Maintain a 7-day streak', icon: '🔥', color: 'oklch(0.78 0 25)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*40, rarity: 'common' },
+   608→  { id: 'a3', title: 'Month Master', description: 'Maintain a 30-day streak', icon: '⚡', color: 'oklch(0.8 0 65)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*17, rarity: 'rare' },
+   609→  { id: 'a4', title: 'Quiz Crusher', description: 'Score 100% on any quiz', icon: '🎯', color: 'oklch(0.78 0 300)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*6, rarity: 'rare' },
+   610→  { id: 'a5', title: 'Doubt Destroyer', description: 'Ask 25 AI doubts', icon: '💭', color: 'oklch(0.7 0 200)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*12, rarity: 'rare' },
+   611→  { id: 'a6', title: 'Polymath', description: 'Complete 50% in all 3 subjects', icon: '🧠', color: 'oklch(0.78 0 160)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*4, rarity: 'epic' },
+   612→  { id: 'a7', title: 'Night Owl', description: 'Study after 11 PM, 10 times', icon: '🦉', color: 'oklch(0.55 0 280)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*22, rarity: 'common' },
+   613→  { id: 'a8', title: 'Top 10', description: 'Reach the top 10 of the leaderboard', icon: '🏆', color: 'oklch(0.82 0 75)', unlocked: true, unlockedAt: Date.now() - 1000*60*60*24*2, rarity: 'epic' },
+   614→  { id: 'a9', title: 'Century Club', description: 'Maintain a 100-day streak', icon: '💎', color: 'oklch(0.7 0 320)', unlocked: false, progress: 0.47, rarity: 'legendary' },
+   615→  { id: 'a10', title: 'Perfectionist', description: 'Score 100% on 10 quizzes', icon: '👑', color: 'oklch(0.82 0 85)', unlocked: false, progress: 0.3, rarity: 'legendary' },
+   616→  { id: 'a11', title: 'Speed Demon', description: 'Finish a quiz in under 5 min', icon: '💨', color: 'oklch(0.7 0 220)', unlocked: false, progress: 0, rarity: 'rare' },
+   617→  { id: 'a12', title: 'Library Lion', description: 'Watch 100 videos', icon: '📚', color: 'oklch(0.72 0 40)', unlocked: false, progress: 0.62, rarity: 'epic' }
+   618→];
+   619→
+   620→/* ------------------------------------------------------------------ */
+   621→/*  Analytics — heatmap + radar + weekly                               */
+   622→/* ------------------------------------------------------------------ */
+   623→
+   624→// 18 weeks × 7 days of study intensity (0..4)
+   625→export const HEATMAP: number[][] = Array.from({ length: 18 }, (_, w) =>
+   626→  Array.from({ length: 7 }, (_, d) => {
+   627→    const seed = (w * 7 + d) * 2654435761;
+   628→    const v = (Math.sin(seed) + 1) / 2;
+   629→    const recencyBias = w / 18;
+   630→    const intensity = Math.floor(v * 3 + recencyBias * 2);
+   631→    return Math.min(4, Math.max(0, intensity));
+   632→  })
+   633→);
+   634→
+   635→export const WEAKNESS_RADAR = [
+   636→  { subject: 'Mechanics', score: 0.88 },
+   637→  { subject: 'Rotational', score: 0.62 },
+   638→  { subject: 'Thermo', score: 0.41 },
+   639→  { subject: 'Bonding', score: 0.78 },
+   640→  { subject: 'Organic', score: 0.52 },
+   641→  { subject: 'Calculus', score: 0.84 },
+   642→  { subject: 'Probability', score: 0.69 },
+   643→  { subject: 'Coordinate', score: 0.55 }
+   644→];
+   645→
+   646→export const WEEKLY_ACTIVITY = [
+   647→  { day: 'Mon', minutes: 145, xp: 320 },
+   648→  { day: 'Tue', minutes: 210, xp: 480 },
+   649→  { day: 'Wed', minutes: 95, xp: 180 },
+   650→  { day: 'Thu', minutes: 180, xp: 420 },
+   651→  { day: 'Fri', minutes: 240, xp: 560 },
+   652→  { day: 'Sat', minutes: 320, xp: 720 },
+   653→  { day: 'Sun', minutes: 175, xp: 380 }
+   654→];
+   655→
+   656→export const SUBJECT_DISTRIBUTION = [
+   657→  { name: 'Physics', value: 42, color: 'oklch(0.78 0 65)' },
+   658→  { name: 'Chemistry', value: 28, color: 'oklch(0.72 0 160)' },
+   659→  { name: 'Math', value: 30, color: 'oklch(0.8 0 300)' }
+   660→];
+   661→
+   662→/* ------------------------------------------------------------------ */
+   663→/*  Flashcard decks (Round 7 — multi-deck system)                       */
+   664→/*  Each deck is a self-contained set of cards. The widget tracks        */
+   665→/*  per-deck review progress in the persisted store.                    */
+   666→/* ------------------------------------------------------------------ */
+   667→
+   668→export interface FlashcardDeck {
+   669→  id: string;
+   670→  name: string;
+   671→  subject: string;       // free-form label shown in chip
+   672→  color: string;         // oklch entity identity color
+   673→  description: string;
+   674→  cards: { id: string; front: string; back: string; subject: string; color: string }[];
+   675→}
+   676→
+   677→export const FLASHCARD_DECKS: FlashcardDeck[] = [
+   678→  {
+   679→    id: 'deck-physics',
+   680→    name: 'Physics Core',
+   681→    subject: 'Physics',
+   682→    color: 'oklch(0.78 0 65)',
+   683→    description: 'Mechanics & rotational motion essentials',
+   684→    cards: [
+   685→      { id: 'fc-p1', front: "State Newton's second law of motion.", back: 'F = ma — the net force on an object equals its mass times its acceleration.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   686→      { id: 'fc-p2', front: 'Moment of inertia of a solid cylinder about its central axis?', back: 'I = ½mr²', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   687→      { id: 'fc-p3', front: 'Condition for rolling without slipping?', back: 'v = rω  (linear velocity equals angular velocity times radius). Friction is static, not kinetic.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   688→      { id: 'fc-p4', front: 'Acceleration of a solid cylinder rolling down an incline of angle θ?', back: 'a = (2/3) g sin θ  (for solid cylinder; uses I = ½mr²).', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   689→      { id: 'fc-p5', front: 'Conservation of angular momentum condition?', back: 'When net external torque = 0, then L = Iω is conserved.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   690→      { id: 'fc-p6', front: 'Kepler\u2019s third law (orbital period vs. radius)?', back: 'T² ∝ r³  — the square of the orbital period is proportional to the cube of the semi-major axis.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   691→    ],
+   692→  },
+   693→  {
+   694→    id: 'deck-chemistry',
+   695→    name: 'Chemistry Essentials',
+   696→    subject: 'Chemistry',
+   697→    color: 'oklch(0.72 0 160)',
+   698→    description: 'Stoichiometry, moles, and organic reactions',
+   699→    cards: [
+   700→      { id: 'fc-c1', front: 'Define a limiting reagent.', back: 'The reactant completely consumed first in a chemical reaction, limiting the amount of product formed.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   701→      { id: 'fc-c2', front: 'Fastest way to identify the limiting reagent?', back: 'Divide moles of each reactant by its stoichiometric coefficient. The smallest value is the limiter.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   702→      { id: 'fc-c3', front: 'Aldol condensation product?', back: 'A β-hydroxy aldehyde (or ketone) that dehydrates to an α,β-unsaturated carbonyl.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   703→      { id: 'fc-c4', front: 'Cannizzaro reaction conditions?', back: 'Aldehyde without an α-H + conc. base → disproportionation into an alcohol + carboxylate.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   704→      { id: 'fc-c5', front: 'Molarity vs. molality — which is temperature dependent?', back: 'Molarity (mol/L) depends on volume and thus temperature. Molality (mol/kg) does not.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   705→    ],
+   706→  },
+   707→  {
+   708→    id: 'deck-math',
+   709→    name: 'Math Formula Sprint',
+   710→    subject: 'Math',
+   711→    color: 'oklch(0.8 0 300)',
+   712→    description: 'Bayes, calculus, and coordinate geometry',
+   713→    cards: [
+   714→      { id: 'fc-m1', front: "State Bayes\u2019 theorem.", back: 'P(A|B) = [P(B|A) · P(A)] / P(B)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   715→      { id: 'fc-m2', front: 'Derivative of sin(x)?', back: 'd/dx sin(x) = cos(x)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   716→      { id: 'fc-m3', front: 'Integration by parts formula?', back: '∫u dv = uv − ∫v du', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   717→      { id: 'fc-m4', front: 'Distance between (x₁,y₁) and (x₂,y₂)?', back: 'd = √((x₂−x₁)² + (y₂−y₁)²)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   718→      { id: 'fc-m5', front: 'Slope of line through (x₁,y₁) and (x₂,y₂)?', back: 'm = (y₂−y₁) / (x₂−x₁)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   719→      { id: 'fc-m6', front: 'Quadratic formula?', back: 'x = [−b ± √(b²−4ac)] / (2a)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   720→    ],
+   721→  },
+   722→  {
+   723→    id: 'deck-mixed',
+   724→    name: 'Mixed Review',
+   725→    subject: 'All',
+   726→    color: 'oklch(0.75 0 0)',
+   727→    description: 'A blend of Physics, Chemistry & Math',
+   728→    cards: [
+   729→      { id: 'fc-x1', front: 'What is the SI unit of force?', back: 'The newton (N). 1 N = 1 kg·m/s².', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   730→      { id: 'fc-x2', front: 'Number of moles in m grams of a substance with molar mass M?', back: 'n = m / M', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   731→      { id: 'fc-x3', front: 'Sum of angles in a triangle?', back: '180°', subject: 'Math', color: 'oklch(0.8 0 300)' },
+   732→      { id: 'fc-x4', front: 'Define specific heat capacity.', back: 'The heat required to raise the temperature of 1 kg of a substance by 1 K. Units: J/(kg·K).', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+   733→      { id: 'fc-x5', front: 'What is an electrophile?', back: 'A species that accepts an electron pair in a chemical reaction (Lewis acid).', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+   734→    ],
+   735→  },
+   736→];
+   737→
+   738→/* ------------------------------------------------------------------ */
+   739→/*  Subject mastery radar (Round 7 — new widget)                       */
+   740→/*  Proficiency scores 0..1 per (subject, dimension).                   */
+   741→/* ------------------------------------------------------------------ */
+   742→
+   743→export interface MasterySlice {
+   744→  subject: string;
+   745→  color: string;          // oklch entity identity color
+   746→  scores: { dimension: string; value: number }[];
+   747→}
+   748→
+   749→export const SUBJECT_MASTERY: MasterySlice[] = [
+   750→  {
+   751→    subject: 'Physics',
+   752→    color: 'oklch(0.78 0 65)',
+   753→    scores: [
+   754→      { dimension: 'Theory', value: 0.85 },
+   755→      { dimension: 'Problem Solving', value: 0.72 },
+   756→      { dimension: 'Speed', value: 0.64 },
+   757→      { dimension: 'Accuracy', value: 0.78 },
+   758→      { dimension: 'Application', value: 0.69 },
+   759→    ],
+   760→  },
+   761→  {
+   762→    subject: 'Chemistry',
+   763→    color: 'oklch(0.72 0 160)',
+   764→    scores: [
+   765→      { dimension: 'Theory', value: 0.78 },
+   766→      { dimension: 'Problem Solving', value: 0.65 },
+   767→      { dimension: 'Speed', value: 0.71 },
+   768→      { dimension: 'Accuracy', value: 0.82 },
+   769→      { dimension: 'Application', value: 0.58 },
+   770→    ],
+   771→  },
+   772→  {
+   773→    subject: 'Math',
+   774→    color: 'oklch(0.8 0 300)',
+   775→    scores: [
+   776→      { dimension: 'Theory', value: 0.74 },
+   777→      { dimension: 'Problem Solving', value: 0.88 },
+   778→      { dimension: 'Speed', value: 0.79 },
+   779→      { dimension: 'Accuracy', value: 0.66 },
+   780→      { dimension: 'Application', value: 0.81 },
+   781→    ],
+   782→  },
+   783→];
+   784→
+   785→/* ------------------------------------------------------------------ */
+   786→/*  Recent activity feed                                               */
+   787→/* ------------------------------------------------------------------ */
+   788→
+   789→export interface ActivityItem {
+   790→  id: string;
+   791→  type: 'lesson' | 'quiz' | 'note' | 'doubt' | 'video' | 'live' | 'streak';
+   792→  title: string;
+   793→  subject: string;
+   794→  at: number;
+   795→}
+   796→
+   797→export const RECENT_ACTIVITY: ActivityItem[] = [
+   798→  { id: 'ac1', type: 'video', title: "Watched 'Rolling Motion — Intuition'", subject: 'Physics', at: Date.now() - 1000*60*42 },
+   799→  { id: 'ac2', type: 'quiz', title: "Scored 4/5 on 'Rotational Dynamics — Quick Check'", subject: 'Physics', at: Date.now() - 1000*60*60*3 },
+   800→  { id: 'ac3', type: 'doubt', title: 'Asked about rolling cylinder acceleration', subject: 'Physics', at: Date.now() - 1000*60*60*26 },
+   801→  { id: 'ac4', type: 'note', title: "Updated note 'Rotational Dynamics — Key Formulas'", subject: 'Physics', at: Date.now() - 1000*60*60*29 },
+   802→  { id: 'ac5', type: 'lesson', title: "Completed 'Bayes' Theorem' topic", subject: 'Math', at: Date.now() - 1000*60*60*48 },
+   803→  { id: 'ac6', type: 'quiz', title: "Scored 5/5 on 'Probability — Bayes & Conditional'", subject: 'Math', at: Date.now() - 1000*60*60*54 },
+   804→  { id: 'ac7', type: 'streak', title: '47-day streak milestone reached', subject: '—', at: Date.now() - 1000*60*60*72 }
+   805→];
+   806→
+   807→/* ------------------------------------------------------------------ */
+   808→/*  Notifications                                                      */
+   809→/* ------------------------------------------------------------------ */
+   810→
+   811→export interface NotificationItem {
+   812→  id: string;
+   813→  title: string;
+   814→  body: string;
+   815→  at: number;
+   816→  read: boolean;
+   817→  kind: 'live' | 'quiz' | 'doubt' | 'streak' | 'system';
+   818→}
+   819→
+   820→export const NOTIFICATIONS: NotificationItem[] = [
+   821→  { id: 'n1', title: '🔴 Live now: Rotational Dynamics marathon', body: 'Prof. Subramanian is solving problems live. 1,284 watching.', at: Date.now() - 1000*60*8, read: false, kind: 'live' },
+   822→  { id: 'n2', title: 'Quiz result', body: 'You scored 8/10 on Rotational Dynamics. +180 XP.', at: Date.now() - 1000*60*60*3, read: false, kind: 'quiz' },
+   823→  { id: 'n3', title: 'Doubt resolved', body: 'AI tutor answered your question about rolling cylinders.', at: Date.now() - 1000*60*60*25, read: true, kind: 'doubt' },
+   824→  { id: 'n4', title: '🔥 Streak milestone', body: '47 days! Keep it up — next badge at 100 days.', at: Date.now() - 1000*60*60*72, read: true, kind: 'streak' },
+   825→  { id: 'n5', title: 'New content', body: "'Carnot Cycle — The Ideal Heat Engine' added to Library.", at: Date.now() - 1000*60*60*96, read: true, kind: 'system' }
+   826→];
+   827→
+   828→/* ------------------------------------------------------------------ */
+   829→/*  Time helpers (also exported for pages)                             */
+   830→/* ------------------------------------------------------------------ */
+   831→
+   832→/** "M:SS" clock format for video durations. */
+   833→export function fmtDuration(seconds: number): string {
+   834→  const m = Math.floor(seconds / 60);
+   835→  const s = Math.floor(seconds % 60);
+   836→  return `${m}:${s.toString().padStart(2, '0')}`;
+   837→}
+   838→
+   839→/** Relative time, supports future ("in 2 hr") and past ("3 hr ago"). */
+   840→export function fmtRelative(ts: number): string {
+   841→  const diff = Date.now() - ts;
+   842→  if (diff < 0) {
+   843→    const ahead = -diff;
+   844→    if (ahead < 1000 * 60 * 60) return `in ${Math.round(ahead / 60000)} min`;
+   845→    if (ahead < 1000 * 60 * 60 * 24) return `in ${Math.round(ahead / 3600000)} hr`;
+   846→    return `in ${Math.round(ahead / 86400000)} d`;
+   847→  }
+   848→  if (diff < 60000) return 'just now';
+   849→  if (diff < 3600000) return `${Math.round(diff / 60000)} min ago`;
+   850→  if (diff < 86400000) return `${Math.round(diff / 3600000)} hr ago`;
+   851→  return `${Math.round(diff / 86400000)} d ago`;
+   852→}
+   853→
+   854→/** "4:30 PM" local time. */
+   855→export function fmtTime(ts: number): string {
+   856→  return new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+   857→}
+   858→
+   859→/** "Mon, Jun 12" short date. */
+   860→export function fmtDate(ts: number): string {
+   861→  return new Date(ts).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+   862→}
+   863→

@@ -364,6 +364,8 @@ export const LIVE_SESSIONS: LiveSession[] = [
 /*  Quizzes / Tests                                                    */
 /* ------------------------------------------------------------------ */
 
+export type QuestionDifficulty = 'Foundation' | 'Intermediate' | 'Advanced';
+
 export interface QuizQuestion {
   id: string;
   prompt: string;
@@ -371,6 +373,8 @@ export interface QuizQuestion {
   correctIndex: number;
   explanation: string;
   subject: string;
+  /** Round 8 — per-question difficulty. Falls back to quiz-level if absent. */
+  difficulty: QuestionDifficulty;
 }
 
 export interface Quiz {
@@ -398,7 +402,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 1,
         explanation:
           'For a solid cylinder, I = ½mr². Using a = g sinθ / (1 + I/(mr²)) = g sinθ / (1 + ½) = (2/3) g sinθ.',
-        subject: 'Physics'
+        subject: 'Physics',
+        difficulty: 'Foundation'
       },
       {
         id: 'q1b',
@@ -407,7 +412,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 0,
         explanation:
           'Standard result: I_center = (1/12) M L². About one end it becomes (1/3) M L² (parallel axis theorem).',
-        subject: 'Physics'
+        subject: 'Physics',
+        difficulty: 'Foundation'
       },
       {
         id: 'q1c',
@@ -421,7 +427,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 2,
         explanation:
           'No external torque → L = Iω is conserved. When she pulls her arms in, I decreases, so ω must increase to keep L constant.',
-        subject: 'Physics'
+        subject: 'Physics',
+        difficulty: 'Intermediate'
       },
       {
         id: 'q1d',
@@ -431,7 +438,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 1,
         explanation:
           "Solid disc has smaller I/(mr²) = ½ vs ring's 1. Smaller I → more energy goes to translation → greater acceleration → reaches first.",
-        subject: 'Physics'
+        subject: 'Physics',
+        difficulty: 'Advanced'
       },
       {
         id: 'q1e',
@@ -439,7 +447,8 @@ export const QUIZZES: Quiz[] = [
         options: ['kg·m/s', 'kg·m²/s', 'kg·m/s²', 'kg·m²/s²'],
         correctIndex: 1,
         explanation: 'L = Iω → (kg·m²)(s⁻¹) = kg·m²/s.',
-        subject: 'Physics'
+        subject: 'Physics',
+        difficulty: 'Foundation'
       }
     ]
   },
@@ -457,7 +466,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 1,
         explanation:
           'SF₄ has 4 bond pairs + 1 lone pair on S (AX₄E). The lone pair occupies an equatorial position → see-saw shape.',
-        subject: 'Chemistry'
+        subject: 'Chemistry',
+        difficulty: 'Intermediate'
       },
       {
         id: 'q2b',
@@ -466,7 +476,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 1,
         explanation:
           'O₂ has 2 unpaired electrons in π* antibonding orbitals → paramagnetic. MOT successfully predicts this where valence-bond theory fails.',
-        subject: 'Chemistry'
+        subject: 'Chemistry',
+        difficulty: 'Advanced'
       },
       {
         id: 'q2c',
@@ -474,7 +485,8 @@ export const QUIZZES: Quiz[] = [
         options: ['sp', 'sp²', 'sp³', 'sp³d'],
         correctIndex: 0,
         explanation: 'CO₂ is O=C=O, linear. Two electron domains around C → sp hybridization.',
-        subject: 'Chemistry'
+        subject: 'Chemistry',
+        difficulty: 'Foundation'
       },
       {
         id: 'q2d',
@@ -482,7 +494,8 @@ export const QUIZZES: Quiz[] = [
         options: ['Higher', 'Lower', 'Same', 'Zero'],
         correctIndex: 1,
         explanation: "Adding an electron to N₂'s π* antibonding orbital decreases bond order from 3 to 2.5.",
-        subject: 'Chemistry'
+        subject: 'Chemistry',
+        difficulty: 'Advanced'
       },
       {
         id: 'q2e',
@@ -490,7 +503,8 @@ export const QUIZZES: Quiz[] = [
         options: ['CH₄', 'NH₃', 'H₂O', 'BF₃'],
         correctIndex: 3,
         explanation: 'BF₃ is trigonal planar (120°) > CH₄ (109.5°) > NH₃ (107°) > H₂O (104.5°).',
-        subject: 'Chemistry'
+        subject: 'Chemistry',
+        difficulty: 'Intermediate'
       }
     ]
   },
@@ -507,7 +521,8 @@ export const QUIZZES: Quiz[] = [
         options: ['Yes', 'No', 'Cannot determine', 'They are mutually exclusive'],
         correctIndex: 0,
         explanation: 'P(A)·P(B) = 0.3 × 0.4 = 0.12 = P(A∩B) → independent.',
-        subject: 'Math'
+        subject: 'Math',
+        difficulty: 'Foundation'
       },
       {
         id: 'q3b',
@@ -517,7 +532,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 1,
         explanation:
           'Bayes: P(D|+) = P(+|D)·P(D) / P(+). P(+) = 0.99·0.001 + 0.01·0.999 ≈ 0.01098. P(D|+) = 0.99·0.001/0.01098 ≈ 0.09 → about 9%.',
-        subject: 'Math'
+        subject: 'Math',
+        difficulty: 'Advanced'
       },
       {
         id: 'q3c',
@@ -526,7 +542,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 0,
         explanation:
           'Odd sums: 3,5,7,9,11 with 2+4+6+4+2 = 18 outcomes. Sum=7 has 6 outcomes. P = 6/18 = 1/3.',
-        subject: 'Math'
+        subject: 'Math',
+        difficulty: 'Intermediate'
       },
       {
         id: 'q3d',
@@ -534,7 +551,8 @@ export const QUIZZES: Quiz[] = [
         options: ['np', 'np(1-p)', 'np²', 'n p (1-p)²'],
         correctIndex: 1,
         explanation: 'Binomial variance = np(1-p). Mean = np.',
-        subject: 'Math'
+        subject: 'Math',
+        difficulty: 'Foundation'
       },
       {
         id: 'q3e',
@@ -548,7 +566,8 @@ export const QUIZZES: Quiz[] = [
         correctIndex: 3,
         explanation:
           'P(A)=0 → impossible. And P(A∩B) ≤ P(A) = 0 = P(A)·P(B), so A is independent of every B as well.',
-        subject: 'Math'
+        subject: 'Math',
+        difficulty: 'Advanced'
       }
     ]
   }

@@ -504,16 +504,16 @@ export function TestsPage() {
                             <XCircle className="size-4 text-destructive shrink-0 mt-0.5" />
                           )}
                           <p className="text-sm text-foreground flex-1">{q.prompt}</p>
-                          {/* Difficulty badge — uses quiz-level difficulty */}
+                          {/* Round 8 — per-question difficulty badge (was quiz-level) */}
                           <Badge
                             variant={
-                              quiz.difficulty === 'Advanced' ? 'danger' :
-                              quiz.difficulty === 'Intermediate' ? 'warning' : 'success'
+                              q.difficulty === 'Advanced' ? 'danger' :
+                              q.difficulty === 'Intermediate' ? 'warning' : 'success'
                             }
                             size="sm"
                             className="shrink-0"
                           >
-                            {quiz.difficulty}
+                            {q.difficulty}
                           </Badge>
                           {collapsed ? (
                             <ChevronDown className="size-4 text-muted-foreground shrink-0 mt-0.5" />

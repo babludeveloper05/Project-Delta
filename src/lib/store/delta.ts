@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { uid } from '@/lib/delta-utils';
+import { uid, computeSm2Schedule, type Sm2Schedule } from '@/lib/delta-utils';
 
 /**
  * Round 7 — onboarding → personalized seed.
@@ -76,7 +76,7 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 
 export interface DashboardWidget {
   id: string;
-  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart' | 'goalTracker' | 'flashcardReview' | 'weeklySchedule' | 'subjectMastery';
+  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart' | 'goalTracker' | 'flashcardReview' | 'weeklySchedule' | 'subjectMastery' | 'studyCalendar';
   title: string;
   x: number; y: number; w: number; h: number; z: number;
 }
@@ -114,6 +114,7 @@ interface DeltaState {
   studySessions: StudySession[]; // persisted — completed pomodoro sessions
   goals: Goal[]; // persisted — GoalTracker widget state
   flashcardDeckProgress: FlashcardDeckProgress; // persisted — Round 7 multi-deck progress
+  flashcardSchedules: Record<string, Sm2Schedule>; // persisted — Round 8 SM-2 per-card schedule
   onboarded: boolean; demoMode: boolean;
   setTab: (t: TabId) => void;
   cycleTab: (d: number) => void;
@@ -136,7 +137,6 @@ interface DeltaState {
   addGoal: (label: string) => void;
   removeGoal: (id: string) => void;
   recordFlashcardDeckReview: (deckId: string, cardId: string, got: boolean) => void;
-  resetFlashcardDeckProgress: (deckId: string) => void;
   resetAllFlashcardProgress: () => void;
   addXp: (n: number) => void;
   setOnboarded: (v: boolean) => void;
@@ -168,7 +168,8 @@ export const useDelta = create<DeltaState>()(
     { id:'w10', type:'goalTracker', title:'Weekly Goals', x:24, y:520, w:456, h:280, z:1 },
     { id:'w11', type:'flashcardReview', title:'Flashcards', x:588, y:520, w:540, h:280, z:1 },
     { id:'w12', type:'weeklySchedule', title:'This Week', x:1164, y:520, w:264, h:280, z:1 },
-    { id:'w13', type:'subjectMastery', title:'Mastery', x:24, y:824, w:540, h:300, z:1 }
+    { id:'w13', type:'subjectMastery', title:'Mastery', x:24, y:824, w:540, h:300, z:1 },
+    { id:'w14', type:'studyCalendar', title:'Study Calendar', x:588, y:824, w:540, h:300, z:1 }
   ],
   doubtThreads: [
     { id:'d-seed-1', title:'Why does a rolling cylinder accelerate differently from a sliding block?', subject:'Physics', createdAt: Date.now()-1000*60*60*26, messages: [
@@ -203,6 +204,7 @@ export const useDelta = create<DeltaState>()(
     { id: 'g4', label: 'Revise Bayes theorem', done: false },
   ],
   flashcardDeckProgress: {},
+  flashcardSchedules: {},
   streak: 47, xp: 12840, onboarded: true, demoMode: false,
 
   setTab: (t) => { const s=get(); if(s.activeTab===t) return; const c=TAB_ORDER.indexOf(s.activeTab), n=TAB_ORDER.indexOf(t); set({activeTab:t,direction:n>c?1:-1}); },
@@ -244,6 +246,7 @@ export const useDelta = create<DeltaState>()(
     const reviewedCardIds = prev.reviewedCardIds.includes(cardId)
       ? prev.reviewedCardIds
       : [...prev.reviewedCardIds, cardId];
+    const now = Date.now();
     return {
       flashcardDeckProgress: {
         ...s.flashcardDeckProgress,
@@ -251,18 +254,17 @@ export const useDelta = create<DeltaState>()(
           reviewedCardIds,
           got: prev.got + (got ? 1 : 0),
           missed: prev.missed + (got ? 0 : 1),
-          lastReviewedAt: Date.now(),
+          lastReviewedAt: now,
         },
+      },
+      // Round 8 — also advance the SM-2 schedule for this card.
+      flashcardSchedules: {
+        ...s.flashcardSchedules,
+        [cardId]: computeSm2Schedule(s.flashcardSchedules[cardId], got, now),
       },
     };
   }),
-  resetFlashcardDeckProgress: (deckId) => set((s) => ({
-    flashcardDeckProgress: {
-      ...s.flashcardDeckProgress,
-      [deckId]: { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null },
-    },
-  })),
-  resetAllFlashcardProgress: () => set({ flashcardDeckProgress: {} }),
+  resetAllFlashcardProgress: () => set({ flashcardDeckProgress: {}, flashcardSchedules: {} }),
   addXp: (n) => set((s)=>({xp:s.xp+n})),
   setOnboarded: (v) => set({onboarded:v}),
   /**
@@ -305,7 +307,7 @@ export const useDelta = create<DeltaState>()(
     }),
     {
       name: 'delta-store-v1',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => (typeof window !== 'undefined' ? window.localStorage : {
         getItem: () => null,
         setItem: () => undefined,
@@ -342,6 +344,7 @@ export const useDelta = create<DeltaState>()(
         studySessions: s.studySessions,
         goals: s.goals,
         flashcardDeckProgress: s.flashcardDeckProgress,
+        flashcardSchedules: s.flashcardSchedules,
         streak: s.streak,
         xp: s.xp,
         onboarded: s.onboarded,

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Layers, RotateCcw, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
-import { cn } from '@/lib/delta-utils';
+import { Layers, RotateCcw, ChevronLeft, ChevronRight, Check, X, AlarmClock } from 'lucide-react';
+import { cn, isCardDue } from '@/lib/delta-utils';
 import { useDelta } from '@/lib/store/delta';
 
 interface Flashcard {
@@ -53,6 +53,13 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
 
   const recordFlashcardDeckReview = useDelta((s) => s.recordFlashcardDeckReview);
   const flashcardDeckProgress = useDelta((s) => s.flashcardDeckProgress);
+  const flashcardSchedules = useDelta((s) => s.flashcardSchedules);
+
+  // Round 8 — SM-2 "due today" computation. A card is due if it has no
+  // schedule (never seen) or its dueAt has passed. Computed once per render;
+  // due status only changes day-to-day, so this is fine within a session.
+  const now = Date.now();
+  const isDue = (cardId: string) => isCardDue(flashcardSchedules[cardId], now);
 
   // Empty state — no decks at all
   if (decks.length === 0) {
@@ -69,8 +76,15 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
     );
   }
 
-  const cards = cardsByDeck[activeDeckId] ?? [];
+  const rawCards = cardsByDeck[activeDeckId] ?? [];
+  // Surface due cards first (stable sort preserves seed order within each group).
+  const cards = [...rawCards].sort((a, b) => {
+    const da = isDue(a.id) ? 0 : 1;
+    const db = isDue(b.id) ? 0 : 1;
+    return da - db;
+  });
   const deckProgress = flashcardDeckProgress[activeDeckId] ?? { got: 0, missed: 0, reviewedCardIds: [], lastReviewedAt: null };
+  const dueCount = rawCards.filter((c) => isDue(c.id)).length;
 
   function switchDeck(deckId: string) {
     if (deckId === activeDeckId) return;
@@ -134,6 +148,9 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
         </div>
         <span className="text-[0.6rem] text-muted-foreground/70 tabular-nums shrink-0" title="All-time review stats for this deck (persisted)">
           deck: {deckProgress.got}✓ {deckProgress.missed}✗
+          {dueCount > 0 && (
+            <span className="ml-1.5 text-primary font-semibold" title={`${dueCount} card${dueCount !== 1 ? 's' : ''} due for review`}>· {dueCount} due</span>
+          )}
         </span>
       </div>
 
@@ -141,6 +158,8 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
       <div className="flex gap-1.5 overflow-x-auto scroll-thin -mx-1 px-1 pb-1">
         {decks.map((d) => {
           const isActive = d.id === activeDeckId;
+          const deckCards = cardsByDeck[d.id] ?? [];
+          const deckDue = deckCards.filter((c) => isDue(c.id)).length;
           return (
             <button
               key={d.id}
@@ -150,7 +169,7 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
                 switchDeck(d.id);
               }}
               aria-pressed={isActive}
-              aria-label={`Switch to ${d.name} deck`}
+              aria-label={`Switch to ${d.name} deck${deckDue > 0 ? `, ${deckDue} due` : ''}`}
               className={cn(
                 'delta-focusable shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.65rem] font-medium transition-all',
                 isActive
@@ -165,6 +184,14 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
                 aria-hidden
               />
               {d.name}
+              {deckDue > 0 && (
+                <span
+                  className="inline-flex items-center gap-0.5 rounded-full bg-primary/20 text-primary px-1 py-px text-[0.55rem] font-semibold tabular-nums leading-none"
+                  title={`${deckDue} due for review`}
+                >
+                  <AlarmClock className="size-2" />{deckDue}
+                </span>
+              )}
             </button>
           );
         })}
@@ -182,6 +209,15 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
           {decks.find((d) => d.id === activeDeckId)?.description}
         </span>
       </div>
+
+      {/* Round 8 — due-today banner when the active deck has due cards */}
+      {dueCount > 0 && !allDone && (
+        <div className="flex items-center gap-1.5 rounded-md bg-primary/10 border border-primary/20 px-2 py-1 text-[0.6rem] text-primary">
+          <AlarmClock className="size-3 shrink-0" />
+          <span className="font-medium">{dueCount} card{dueCount !== 1 ? 's' : ''} due now</span>
+          <span className="text-muted-foreground">· SM-2 spaced repetition</span>
+        </div>
+      )}
 
       {/* Card flip area */}
       <div className="flex-1 min-h-0 flex items-center justify-center">

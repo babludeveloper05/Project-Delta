@@ -41,15 +41,18 @@ const itemVariants = {
 /*  VideoCard                                                          */
 /* ------------------------------------------------------------------ */
 
-function VideoCard({ v }: { v: VideoItem }) {
+function VideoCard({ v, index = 0 }: { v: VideoItem; index?: number }) {
   const progress = v.duration > 0 ? v.watched / v.duration : 0;
   const subjectColor = SUBJECT_COLORS[v.subject] ?? 'oklch(0.78 0 65)';
   const [bookmarked, setBookmarked] = useState(false);
 
   return (
+    <div
+      className="delta-fade-in-up h-full"
+      style={{ ['--di' as any]: Math.min(index, 8) }}
+    >
     <GlassCard
-      hover
-      className="delta-lit-edge overflow-hidden group cursor-pointer flex flex-col"
+      className="delta-lit-edge delta-card-press hover:-translate-y-0.5 transition-transform overflow-hidden group cursor-pointer flex flex-col h-full"
     >
       {/* Thumbnail with gradient + pattern */}
       <div
@@ -154,6 +157,7 @@ function VideoCard({ v }: { v: VideoItem }) {
         </div>
       </div>
     </GlassCard>
+    </div>
   );
 }
 
@@ -232,15 +236,31 @@ export function LibraryPage() {
           <motion.div variants={itemVariants}>
             <EmptyState
               title="No videos found"
-              hint="Try adjusting your filters or search terms"
+              hint="Try adjusting your filters or search terms — or clear them to see everything."
               icon={<BookOpen className="size-5" />}
+              cta={
+                <GhostButton
+                  className="text-xs gap-1.5"
+                  onClick={() => { setSubjectFilter('All'); setSearch(''); }}
+                >
+                  Clear filters
+                </GhostButton>
+              }
             />
           </motion.div>
         ) : (
           <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {filteredVideos.map((v) => (
-              <VideoCard key={v.id} v={v} />
+            {filteredVideos.map((v, i) => (
+              <VideoCard key={v.id} v={v} index={i} />
             ))}
+            {/* "More on the way" teaser — uses `.delta-skeleton` for
+                shimmering placeholder bars (R8-A loading-row consumer). */}
+            <GlassCard className="delta-lit-edge p-4 flex flex-col gap-3 opacity-70">
+              <div className="delta-skeleton h-32 rounded-xl" />
+              <div className="delta-skeleton h-3 w-3/4 rounded-full" />
+              <div className="delta-skeleton h-2.5 w-1/2 rounded-full" />
+              <p className="text-[0.65rem] text-muted-foreground italic mt-auto">More lessons on the way…</p>
+            </GlassCard>
           </motion.div>
         )}
       </motion.div>

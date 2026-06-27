@@ -13,7 +13,7 @@ import {
   Flame,
 } from 'lucide-react';
 import { useDelta, type TabId, type DashboardWidget } from '@/lib/store/delta';
-import { cn, greeting, tint } from '@/lib/delta-utils';
+import { cn, greeting, tint, dateKey } from '@/lib/delta-utils';
 import {
   GlassCard,
   Badge,
@@ -166,6 +166,48 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
           isToday: i === todayMonFirst,
         })),
       };
+    }
+
+    case 'studyCalendar': {
+      // Build a per-day activity map covering ~120 days so the calendar is
+      // populated for any month the user navigates to within the recent past.
+      // Combines: (a) a deterministic synthetic pattern so the demo always
+      // looks alive, (b) real persisted study sessions, (c) real quiz
+      // attempts (counted as ~15 min each). Deterministic (no Math.random)
+      // so the map is stable across renders — important to avoid hydration
+      // drift and re-computation churn.
+      const DAY = 24 * 60 * 60 * 1000;
+      const todayMidnight = new Date();
+      todayMidnight.setHours(0, 0, 0, 0);
+      const todayMs = todayMidnight.getTime();
+      const activityByDate: Record<string, { minutes: number; sessions: number }> = {};
+      for (let off = 119; off >= 0; off--) {
+        const d = new Date(todayMs - off * DAY);
+        const key = dateKey(d);
+        // Deterministic pseudo-random wave — stable across renders.
+        const wave = Math.sin(off * 1.7) * Math.cos(off * 0.55);
+        const base = 30 + Math.round(((wave + 1) / 2) * 90); // 30..120
+        const isRest = off % 9 === 0; // occasional full rest day
+        const isLight = off % 6 === 0; // occasional light day
+        const minutes = isRest ? 0 : isLight ? Math.round(base * 0.4) : base;
+        activityByDate[key] = {
+          minutes,
+          sessions: minutes > 90 ? 2 : minutes > 0 ? 1 : 0,
+        };
+      }
+      // Overlay real persisted study sessions.
+      for (const ss of store.studySessions) {
+        const key = dateKey(new Date(ss.completedAt));
+        const e = activityByDate[key] ?? { minutes: 0, sessions: 0 };
+        activityByDate[key] = { minutes: e.minutes + ss.minutes, sessions: e.sessions + 1 };
+      }
+      // Overlay real quiz attempts (~15 min each).
+      for (const qa of store.quizAttempts) {
+        const key = dateKey(new Date(qa.takenAt));
+        const e = activityByDate[key] ?? { minutes: 0, sessions: 0 };
+        activityByDate[key] = { minutes: e.minutes + 15, sessions: e.sessions + 1 };
+      }
+      return { activityByDate, streak: store.streak };
     }
 
     default:
