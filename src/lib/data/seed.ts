@@ -673,11 +673,11 @@ export interface ActivityItem {
 
 export const RECENT_ACTIVITY: ActivityItem[] = [
   { id: 'ac1', type: 'video', title: "Watched 'Rolling Motion — Intuition'", subject: 'Physics', at: Date.now() - 1000*60*42 },
-  { id: 'ac2', type: 'quiz', title: "Scored 8/10 on 'Rotational Dynamics — Quick Check'", subject: 'Physics', at: Date.now() - 1000*60*60*3 },
+  { id: 'ac2', type: 'quiz', title: "Scored 4/5 on 'Rotational Dynamics — Quick Check'", subject: 'Physics', at: Date.now() - 1000*60*60*3 },
   { id: 'ac3', type: 'doubt', title: 'Asked about rolling cylinder acceleration', subject: 'Physics', at: Date.now() - 1000*60*60*26 },
   { id: 'ac4', type: 'note', title: "Updated note 'Rotational Dynamics — Key Formulas'", subject: 'Physics', at: Date.now() - 1000*60*60*29 },
   { id: 'ac5', type: 'lesson', title: "Completed 'Bayes' Theorem' topic", subject: 'Math', at: Date.now() - 1000*60*60*48 },
-  { id: 'ac6', type: 'quiz', title: "Scored 9/10 on 'Probability — Bayes & Conditional'", subject: 'Math', at: Date.now() - 1000*60*60*54 },
+  { id: 'ac6', type: 'quiz', title: "Scored 5/5 on 'Probability — Bayes & Conditional'", subject: 'Math', at: Date.now() - 1000*60*60*54 },
   { id: 'ac7', type: 'streak', title: '47-day streak milestone reached', subject: '—', at: Date.now() - 1000*60*60*72 }
 ];
 

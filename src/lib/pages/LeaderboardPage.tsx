@@ -143,8 +143,10 @@ export function LeaderboardPage() {
                   <div
                     key={entry.handle}
                     className={cn(
-                      'flex items-center gap-3 px-4 py-3 transition-colors',
-                      isYou ? 'bg-primary/5' : 'hover:bg-white/[0.02]',
+                      'flex items-center gap-3 px-4 py-3 transition-colors relative',
+                      isYou
+                        ? 'bg-primary/10 border-l-2 border-primary'
+                        : 'hover:bg-white/[0.02]',
                     )}
                   >
                     {/* Rank */}
@@ -160,11 +162,14 @@ export function LeaderboardPage() {
 
                     {/* Name + handle */}
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">
+                      <p className={cn(
+                        'text-sm font-medium truncate',
+                        isYou ? 'text-primary' : 'text-foreground',
+                      )}>
                         {entry.name}
                         {isYou && (
-                          <span className="ml-2 text-[0.6rem] font-bold text-primary bg-primary/20 px-1.5 py-0.5 rounded-full">
-                            YOU
+                          <span className="ml-2 text-[0.6rem] font-bold text-primary-foreground bg-primary px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                            You
                           </span>
                         )}
                       </p>

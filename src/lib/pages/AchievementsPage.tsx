@@ -104,35 +104,57 @@ export function AchievementsPage() {
               <Lock className="size-3.5" /> Locked
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {locked.map((a) => (
-                <GlassCard key={a.id} className="p-4 text-center space-y-3 opacity-60">
-                  {/* Muted icon */}
-                  <div className="mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl bg-white/[0.03]">
-                    {a.icon}
-                  </div>
+              {locked.map((a) => {
+                const hasProgress = a.progress !== undefined && a.progress > 0;
+                const pct = Math.round((a.progress ?? 0) * 100);
+                return (
+                  <GlassCard
+                    key={a.id}
+                    className="p-4 text-center space-y-3 relative overflow-hidden"
+                  >
+                    {/* Subtle locked overlay tint */}
+                    <div className="absolute inset-0 bg-white/[0.015] pointer-events-none" />
 
-                  <div>
-                    <h4 className="text-sm font-semibold text-foreground/70">{a.title}</h4>
-                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                      {a.description}
-                    </p>
-                  </div>
-
-                  {/* Progress bar (if applicable) */}
-                  {a.progress !== undefined && a.progress > 0 && (
-                    <div className="space-y-1">
-                      <ProgressBar value={a.progress} height={3} />
-                      <span className="text-[0.6rem] text-muted-foreground">
-                        {Math.round(a.progress * 100)}%
+                    {/* Muted icon with dashed ring + lock badge */}
+                    <div className="relative mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl bg-white/[0.03] border border-dashed border-border/60">
+                      <span className="opacity-50 grayscale">{a.icon}</span>
+                      <span className="absolute -bottom-1 -right-1 grid place-items-center size-5 rounded-full bg-background border border-border/60">
+                        <Lock className="size-2.5 text-muted-foreground" />
                       </span>
                     </div>
-                  )}
 
-                  <Badge variant="outline" size="sm" className="gap-1">
-                    <Lock className="size-2.5" /> {a.rarity}
-                  </Badge>
-                </GlassCard>
-              ))}
+                    <div>
+                      <h4 className="text-sm font-semibold text-foreground/70">{a.title}</h4>
+                      <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                        {a.description}
+                      </p>
+                    </div>
+
+                    {/* Progress bar — always render for consistent card height */}
+                    <div className="space-y-1 min-h-[2.25rem] flex flex-col justify-end">
+                      {hasProgress ? (
+                        <>
+                          <ProgressBar value={a.progress} height={3} color="oklch(0.72 0 40)" />
+                          <span className="text-[0.6rem] text-muted-foreground tabular-nums">
+                            {pct}% complete
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="h-[3px] w-full rounded-full bg-white/[0.04]" />
+                          <span className="text-[0.6rem] text-muted-foreground/60 italic">
+                            Not started
+                          </span>
+                        </>
+                      )}
+                    </div>
+
+                    <Badge variant="outline" size="sm" className="gap-1 relative">
+                      {a.rarity}
+                    </Badge>
+                  </GlassCard>
+                );
+              })}
             </div>
           </motion.div>
         )}

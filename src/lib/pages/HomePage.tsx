@@ -30,6 +30,7 @@ import {
   RECENT_ACTIVITY,
   LEADERBOARD,
   WEEKLY_ACTIVITY,
+  SUBJECT_DISTRIBUTION,
 } from '@/lib/data/seed';
 
 /* ------------------------------------------------------------------ */
@@ -95,6 +96,18 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
         quote: "The only way to do great work is to love what you do. Stay hungry, stay foolish.",
         author: 'Steve Jobs',
       };
+
+    case 'focusChart': {
+      const totalHours = SUBJECT_DISTRIBUTION.reduce((s, x) => s + x.value, 0);
+      return {
+        slices: SUBJECT_DISTRIBUTION.map((s) => ({
+          name: s.name,
+          value: s.value,
+          color: s.color,
+        })),
+        totalHours,
+      };
+    }
 
     default:
       return {};

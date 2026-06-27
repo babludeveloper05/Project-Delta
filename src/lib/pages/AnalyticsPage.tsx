@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   BarChart3,
@@ -64,6 +64,7 @@ const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export function AnalyticsPage() {
   const { streak, xp, quizAttempts } = useDelta();
+  const [heatmapHover, setHeatmapHover] = useState<{ week: number; day: number; val: number } | null>(null);
 
   const totalMinutes = useMemo(
     () => WEEKLY_ACTIVITY.reduce((s, d) => s + d.minutes, 0),
@@ -364,21 +365,39 @@ export function AnalyticsPage() {
               </div>
 
               {/* Heatmap grid */}
-              <div className="flex-1 space-y-1">
+              <div className="flex-1 space-y-1 relative">
                 {recentHeatmap.map((week, wi) => (
                   <div key={wi} className="flex gap-1">
                     {week.map((val, di) => (
                       <span
                         key={di}
                         className={cn(
-                          'flex-1 aspect-square rounded-sm min-w-4 transition-transform hover:scale-110 cursor-default',
+                          'flex-1 aspect-square rounded-sm min-w-4 transition-all cursor-default',
+                          'hover:ring-1 hover:ring-primary/50 hover:scale-110 hover:z-10 relative',
                           HEATMAP_LEVELS[val]?.bg ?? HEATMAP_LEVELS[0].bg,
                         )}
-                        title={`Week ${wi + 1}, ${DAYS[di]}: intensity ${val}`}
+                        onMouseEnter={() => setHeatmapHover({ week: wi, day: di, val })}
+                        onMouseLeave={() => setHeatmapHover(null)}
                       />
                     ))}
                   </div>
                 ))}
+
+                {/* Hover tooltip */}
+                {heatmapHover && (
+                  <div
+                    className="absolute z-20 pointer-events-none -top-2 left-1/2 -translate-x-1/2 -translate-y-full glass-strong rounded-lg px-2.5 py-1.5 shadow-lg whitespace-nowrap"
+                  >
+                    <p className="text-[0.65rem] font-semibold text-foreground">
+                      {DAYS[heatmapHover.day]} · Week {heatmapHover.week + 1}
+                    </p>
+                    <p className="text-[0.6rem] text-muted-foreground">
+                      {heatmapHover.val === 0
+                        ? 'No activity'
+                        : `${heatmapHover.val} session${heatmapHover.val > 1 ? 's' : ''} · ${heatmapHover.val * 45}m`}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -11,6 +11,7 @@ import {
   Menu,
   MessageCircle,
   AlertTriangle,
+  Search,
 } from 'lucide-react';
 import { useDelta, type DoubtThread, type DoubtMessage } from '@/lib/store/delta';
 import { cn, uid, tint } from '@/lib/delta-utils';
@@ -80,6 +81,7 @@ export function DoubtsPage() {
   } = store;
 
   const [subjectFilter, setSubjectFilter] = useState('All');
+  const [search, setSearch] = useState('');
   const [composerText, setComposerText] = useState('');
   const [composerSubject, setComposerSubject] = useState('General');
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
@@ -91,10 +93,22 @@ export function DoubtsPage() {
 
   const activeThread = doubtThreads.find((t) => t.id === activeDoubtId) ?? null;
 
-  // Filter threads
-  const filteredThreads = subjectFilter === 'All'
-    ? doubtThreads
-    : doubtThreads.filter((t) => t.subject === subjectFilter);
+  // Filter threads — by subject AND search query (title + message content)
+  const filteredThreads = (() => {
+    let list = subjectFilter === 'All'
+      ? doubtThreads
+      : doubtThreads.filter((t) => t.subject === subjectFilter);
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.title.toLowerCase().includes(q) ||
+          t.subject.toLowerCase().includes(q) ||
+          t.messages.some((m) => m.content.toLowerCase().includes(q)),
+      );
+    }
+    return list;
+  })();
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -233,6 +247,28 @@ export function DoubtsPage() {
             <PrimaryButton className="w-full gap-2" onClick={handleCreateThread}>
               <Plus className="size-4" /> New thread
             </PrimaryButton>
+
+            {/* Search box */}
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search doubts..."
+                className="delta-focusable w-full bg-white/5 border border-border rounded-xl pl-8 pr-7 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <X className="size-3" />
+                </button>
+              )}
+            </div>
 
             {/* Thread list */}
             <div className="flex-1 overflow-y-auto scroll-thin space-y-2">

@@ -9,7 +9,7 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 
 export interface DashboardWidget {
   id: string;
-  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming';
+  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart';
   title: string;
   x: number; y: number; w: number; h: number; z: number;
 }
@@ -70,7 +70,8 @@ export const useDelta = create<DeltaState>((set, get) => ({
     { id:'w5', type:'recentActivity', title:'Recent Activity', x:588, y:216, w:540, h:280, z:1 },
     { id:'w6', type:'weeklyGoal', title:'Weekly Goal', x:1164, y:216, w:264, h:280, z:1 },
     { id:'w7', type:'upcoming', title:'Upcoming', x:24, y:520, w:924, h:168, z:1 },
-    { id:'w8', type:'motivation', title:'Motivation', x:972, y:520, w:456, h:168, z:1 }
+    { id:'w8', type:'motivation', title:'Motivation', x:972, y:520, w:456, h:168, z:1 },
+    { id:'w9', type:'focusChart', title:'Focus Chart', x:972, y:520, w:456, h:168, z:1 }
   ],
   doubtThreads: [
     { id:'d-seed-1', title:'Why does a rolling cylinder accelerate differently from a sliding block?', subject:'Physics', createdAt: Date.now()-1000*60*60*26, messages: [

@@ -8,6 +8,7 @@ import { cn } from '@/lib/delta-utils';
 import { TopNav } from './TopNav';
 import { LiveTicker } from './LiveTicker';
 import { Spotlight } from './Spotlight';
+import { ShortcutsHelp } from './ShortcutsHelp';
 
 /* ------------------------------------------------------------------ */
 /*  Page imports                                                       */
@@ -246,6 +247,9 @@ export function AppShell() {
 
         {/* Spotlight overlay */}
         <Spotlight />
+
+        {/* Keyboard shortcuts help overlay */}
+        <ShortcutsHelp />
       </motion.div>
     </>
   );

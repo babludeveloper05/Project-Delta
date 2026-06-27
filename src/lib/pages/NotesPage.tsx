@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   Plus,
@@ -10,6 +10,8 @@ import {
   Search,
   StickyNote,
   FileText,
+  Check,
+  Loader2,
 } from 'lucide-react';
 import { useDelta, type Note } from '@/lib/store/delta';
 import { cn, uid } from '@/lib/delta-utils';
@@ -54,8 +56,13 @@ function NoteEditor({ note }: { note: Note }) {
   const [tag, setTag] = useState(note.tag);
   const wordCount = body.trim().split(/\s+/).filter(Boolean).length;
 
+  // Save status: 'idle' | 'saving' | 'saved'
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const commitEdit = useCallback(
     (patch: Partial<Note>) => {
+      setSaveStatus('saving');
       upsertNote({
         ...note,
         title: patch.title ?? title,
@@ -64,9 +71,16 @@ function NoteEditor({ note }: { note: Note }) {
         updatedAt: Date.now(),
         ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
       });
+      // Flip to "saved" after a short delay to give visual feedback
+      if (savedTimer.current) clearTimeout(savedTimer.current);
+      savedTimer.current = setTimeout(() => setSaveStatus('saved'), 500);
     },
     [note, title, body, tag, upsertNote],
   );
+
+  useEffect(() => () => {
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+  }, []);
 
   return (
     <>
@@ -101,6 +115,24 @@ function NoteEditor({ note }: { note: Note }) {
           <div className="flex-1" />
           <span className="text-[0.65rem] text-muted-foreground tabular-nums">
             {wordCount} words
+          </span>
+          {/* Save status indicator */}
+          <span className={cn(
+            'inline-flex items-center gap-1 text-[0.65rem] tabular-nums transition-opacity',
+            saveStatus === 'idle' ? 'opacity-0' : 'opacity-100',
+            saveStatus === 'saving' ? 'text-muted-foreground' : 'text-success',
+          )}>
+            {saveStatus === 'saving' ? (
+              <>
+                <Loader2 className="size-2.5 animate-spin" />
+                Saving…
+              </>
+            ) : (
+              <>
+                <Check className="size-2.5" />
+                Saved
+              </>
+            )}
           </span>
           <IconButton
             label={note.pinned ? 'Unpin' : 'Pin'}

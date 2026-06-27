@@ -27,7 +27,7 @@ export function GlassCard({
         strong ? 'glass-strong' : 'glass',
         'rounded-2xl',
         glow && 'glow-primary',
-        hover && 'transition-transform duration-200 hover:-translate-y-0.5',
+        hover && 'transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_8px_30px_-8px_oklch(0.78_0_65_/_0.15)]',
         className,
       )}
     >
