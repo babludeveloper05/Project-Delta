@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Layers, RotateCcw, ChevronLeft, ChevronRight, Check, X } from 'lucide-react';
 import { cn } from '@/lib/delta-utils';
+import { useDelta } from '@/lib/store/delta';
 
 interface Flashcard {
   id: string;
@@ -27,16 +28,19 @@ interface FlashcardReviewWidgetProps {
  * animation. Click the card to reveal the answer, then mark "got it"
  * or "review again" to advance.
  *
- * Uses the `renderer` behavior only — the navigation behavior on this
- * definition wraps the whole card in a button (via Node.tsx), so the
- * internal interactive elements use `stopPropagation` to avoid
- * triggering navigation when the user is just flipping cards.
+ * Review progress persists to the delta store (Round 5 promotion),
+ * so the got/missed counters survive page reloads. The current card
+ * index resets per session (intentional — you review the deck fresh
+ * each time). Uses the `renderer` behavior only.
  */
 export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
   const cards = data.cards ?? [];
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [reviewed, setReviewed] = useState<{ got: number; missed: number }>({ got: 0, missed: 0 });
+  const [sessionReviewed, setSessionReviewed] = useState<{ got: number; missed: number }>({ got: 0, missed: 0 });
+  const recordFlashcardReview = useDelta((s) => s.recordFlashcardReview);
+  const storedGot = useDelta((s) => s.flashcardProgress.got);
+  const storedMissed = useDelta((s) => s.flashcardProgress.missed);
 
   if (cards.length === 0) {
     return (
@@ -64,10 +68,11 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
   }
 
   function markResult(got: boolean) {
-    setReviewed((r) => ({
+    setSessionReviewed((r) => ({
       got: r.got + (got ? 1 : 0),
       missed: r.missed + (got ? 0 : 1),
     }));
+    recordFlashcardReview(card.id, got);
     if (!isLast) {
       nextCard();
     }
@@ -76,10 +81,10 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
   function restart() {
     setIdx(0);
     setFlipped(false);
-    setReviewed({ got: 0, missed: 0 });
+    setSessionReviewed({ got: 0, missed: 0 });
   }
 
-  const allDone = idx === cards.length - 1 && (reviewed.got + reviewed.missed) >= cards.length;
+  const allDone = idx === cards.length - 1 && (sessionReviewed.got + sessionReviewed.missed) >= cards.length;
 
   return (
     <div className="flex flex-col gap-3 p-4 h-full">
@@ -91,9 +96,12 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
         </div>
         <span className="text-[0.65rem] text-muted-foreground tabular-nums">
           {allDone ? 'Done!' : `${idx + 1}/${cards.length}`}
-          {reviewed.got + reviewed.missed > 0 && (
-            <span className="ml-1.5 text-primary">· {reviewed.got}✓</span>
+          {sessionReviewed.got + sessionReviewed.missed > 0 && (
+            <span className="ml-1.5 text-primary">· {sessionReviewed.got}✓</span>
           )}
+        </span>
+        <span className="text-[0.6rem] text-muted-foreground/60 tabular-nums" title="All-time review stats (persisted)">
+          all-time: {storedGot}✓ {storedMissed}✗
         </span>
       </div>
 
@@ -165,9 +173,9 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
 
       {/* Controls */}
       {allDone ? (
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground">
-            Reviewed {reviewed.got + reviewed.missed} cards · {reviewed.got} correct
+            Reviewed {sessionReviewed.got + sessionReviewed.missed} cards · {sessionReviewed.got} correct
           </span>
           <button
             type="button"
@@ -177,7 +185,7 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
             }}
             className="delta-focusable flex items-center gap-1 rounded-full bg-white/5 border border-border px-2.5 py-1 text-[0.65rem] text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors"
           >
-            <RotateCcw className="size-3" /> Restart
+            <RotateCcw className="size-3" /> Restart deck
           </button>
         </div>
       ) : flipped ? (

@@ -9,6 +9,7 @@ import { TopNav } from './TopNav';
 import { LiveTicker } from './LiveTicker';
 import { Spotlight } from './Spotlight';
 import { ShortcutsHelp } from './ShortcutsHelp';
+import { OnboardingFlow } from './OnboardingFlow';
 
 /* ------------------------------------------------------------------ */
 /*  Page imports                                                       */
@@ -210,6 +211,10 @@ export function AppShell() {
         {!booted && <BootSplash onComplete={() => setBooted(true)} />}
       </AnimatePresence>
 
+      {/* Onboarding flow — self-gates on the `onboarded` store flag.
+          Rendered only after boot splash so the persisted store has rehydrated. */}
+      {booted && <OnboardingFlow />}
+
       {/* Main shell */}
       <motion.div
         className="fixed inset-0 ambient"
@@ -231,27 +236,32 @@ export function AppShell() {
           ref={scrollRef}
           className="absolute top-24 inset-x-0 bottom-0 overflow-y-auto scroll-thin"
         >
-          <AnimatePresence mode="wait" custom={direction}>
-            <motion.div
-              key={activeTab}
-              custom={direction}
-              variants={pageVariants}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={pageTransition}
-              className="min-h-full"
-            >
-              <PageComponent />
-            </motion.div>
-          </AnimatePresence>
+          {/* flex-col wrapper so the footer pins to the bottom via mt-auto,
+              and the animated page grows to push it down when content is short. */}
+          <div className="min-h-full flex flex-col">
+            <AnimatePresence mode="wait" custom={direction}>
+              <motion.div
+                key={activeTab}
+                custom={direction}
+                variants={pageVariants}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={pageTransition}
+                className="flex-1"
+              >
+                <PageComponent />
+              </motion.div>
+            </AnimatePresence>
 
-          {/* Footer */}
-          <footer className="mt-auto py-6 text-center">
-            <p className="text-xs text-muted-foreground/40">
-              Project Delta · Study Dashboard
-            </p>
-          </footer>
+            {/* Footer — pinned to viewport bottom when content is short,
+                pushed down naturally when content overflows. */}
+            <footer className="mt-auto py-6 text-center shrink-0">
+              <p className="text-xs text-muted-foreground/40">
+                Project Delta · Study Dashboard
+              </p>
+            </footer>
+          </div>
         </div>
 
         {/* Spotlight overlay */}

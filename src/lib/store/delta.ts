@@ -21,6 +21,8 @@ export interface Note { id: string; title: string; body: string; tag: string; up
 export interface Profile { name: string; handle: string; bio: string; exam: string; avatarColor: string; joinedAt: number; }
 export interface QuizAttempt { quizId: string; score: number; total: number; takenAt: number; }
 export interface StudySession { id: string; preset: string; minutes: number; completedAt: number; }
+export interface Goal { id: string; label: string; done: boolean; }
+export interface FlashcardProgress { reviewedCardIds: string[]; got: number; missed: number; lastReviewedAt: number | null; }
 
 export const TAB_ORDER: TabId[] = ['home','syllabus','library','live','notes','doubts','tests','analytics','leaderboard','achievements','profile','settings'];
 
@@ -36,6 +38,8 @@ interface DeltaState {
   notes: Note[]; activeNoteId: string | null;
   quizAttempts: QuizAttempt[]; streak: number; xp: number;
   studySessions: StudySession[]; // persisted — completed pomodoro sessions
+  goals: Goal[]; // persisted — GoalTracker widget state
+  flashcardProgress: FlashcardProgress; // persisted — FlashcardReview widget state
   onboarded: boolean; demoMode: boolean;
   setTab: (t: TabId) => void;
   cycleTab: (d: number) => void;
@@ -54,6 +58,11 @@ interface DeltaState {
   deleteNote: (id: string) => void;
   recordQuizAttempt: (a: QuizAttempt) => void;
   recordStudySession: (s: Omit<StudySession, 'id'>) => void;
+  toggleGoal: (id: string) => void;
+  addGoal: (label: string) => void;
+  removeGoal: (id: string) => void;
+  recordFlashcardReview: (cardId: string, got: boolean) => void;
+  resetFlashcardProgress: () => void;
   addXp: (n: number) => void;
   setOnboarded: (v: boolean) => void;
   setDemoMode: (v: boolean) => void;
@@ -109,6 +118,13 @@ export const useDelta = create<DeltaState>()(
     { quizId:'q2', score:4, total:5, takenAt:Date.now()-1000*60*60*24*10 }
   ],
   studySessions: [],
+  goals: [
+    { id: 'g1', label: 'Finish Rotational Dynamics chapter', done: true },
+    { id: 'g2', label: 'Solve 20 problems from HCV', done: false },
+    { id: 'g3', label: 'Complete Organic Chemistry mock', done: true },
+    { id: 'g4', label: 'Revise Bayes theorem', done: false },
+  ],
+  flashcardProgress: { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null },
   streak: 47, xp: 12840, onboarded: true, demoMode: false,
 
   setTab: (t) => { const s=get(); if(s.activeTab===t) return; const c=TAB_ORDER.indexOf(s.activeTab), n=TAB_ORDER.indexOf(t); set({activeTab:t,direction:n>c?1:-1}); },
@@ -136,6 +152,28 @@ export const useDelta = create<DeltaState>()(
   recordStudySession: (sess) => set((s) => ({
     studySessions: [...s.studySessions, { ...sess, id: uid('ss') }].slice(-200), // cap at 200 entries
   })),
+  toggleGoal: (id) => set((s) => ({
+    goals: s.goals.map((g) => (g.id === id ? { ...g, done: !g.done } : g)),
+  })),
+  addGoal: (label) => set((s) => ({
+    goals: [...s.goals, { id: uid('g'), label: label.trim(), done: false }],
+  })),
+  removeGoal: (id) => set((s) => ({
+    goals: s.goals.filter((g) => g.id !== id),
+  })),
+  recordFlashcardReview: (cardId, got) => set((s) => ({
+    flashcardProgress: {
+      reviewedCardIds: s.flashcardProgress.reviewedCardIds.includes(cardId)
+        ? s.flashcardProgress.reviewedCardIds
+        : [...s.flashcardProgress.reviewedCardIds, cardId],
+      got: s.flashcardProgress.got + (got ? 1 : 0),
+      missed: s.flashcardProgress.missed + (got ? 0 : 1),
+      lastReviewedAt: Date.now(),
+    },
+  })),
+  resetFlashcardProgress: () => set({
+    flashcardProgress: { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null },
+  }),
   addXp: (n) => set((s)=>({xp:s.xp+n})),
   setOnboarded: (v) => set({onboarded:v}),
   setDemoMode: (v) => set({demoMode:v}),
@@ -163,6 +201,8 @@ export const useDelta = create<DeltaState>()(
         notes: s.notes,
         quizAttempts: s.quizAttempts,
         studySessions: s.studySessions,
+        goals: s.goals,
+        flashcardProgress: s.flashcardProgress,
         streak: s.streak,
         xp: s.xp,
         onboarded: s.onboarded,

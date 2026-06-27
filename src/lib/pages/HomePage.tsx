@@ -112,13 +112,9 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
     case 'goalTracker': {
       const totalMin = WEEKLY_ACTIVITY.reduce((s, d) => s + d.minutes, 0);
       const hours = Math.floor(totalMin / 60);
+      // Goals themselves are read from the persisted store by the widget;
+      // here we only pass the weekly-hours context for the progress ring.
       return {
-        goals: [
-          { id: 'g1', label: 'Finish Rotational Dynamics chapter', done: true },
-          { id: 'g2', label: 'Solve 20 problems from HCV', done: false },
-          { id: 'g3', label: 'Complete Organic Chemistry mock', done: true },
-          { id: 'g4', label: 'Revise Bayes theorem', done: false },
-        ],
         weeklyHoursStudied: hours,
         weeklyHoursGoal: 20,
       };

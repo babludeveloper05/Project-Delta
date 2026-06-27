@@ -379,3 +379,137 @@ Project Delta is stable and significantly more capable after Round 4. The AI dou
 4. **Onboarding flow** — The store has an `onboarded` flag but no onboarding UI. Build a multi-step welcome flow.
 5. **Mobile responsiveness audit** — The new GoalTracker and FlashcardReview widgets should be tested on mobile viewports.
 6. **Phase C trigger** — When the first widget needs live backend data (e.g., a "recent doubts" widget pulling from a real doubts API), introduce the `datasource` behavior.
+
+---
+
+Task ID: R5-A
+Agent: frontend-styling-expert
+Task: Build a multi-step OnboardingFlow component for Project Delta — a NEW feature wiring the existing `onboarded` flag / `setOnboarded` action to a 4-step welcome/setup UI (Welcome → Profile → Theme → Finish). The store already had the flag; there was no onboarding UI.
+
+Work Log:
+- Read worklog Rounds 1-4 and the store (`src/lib/store/delta.ts`), `delta-utils.ts` (`cn`), `globals.css` (`glass-strong` definition), `Spotlight.tsx` + `ShortcutsHelp.tsx` (existing AnimatePresence/dialog patterns to match), and `AppShell.tsx` (boot splash z-[200] context — onboarding renders after splash, so persisted `onboarded` is already rehydrated).
+- Created NEW file `src/lib/shell/OnboardingFlow.tsx` (430 lines, 'use client', named export `OnboardingFlow`). No other files touched. AppShell integration deferred to main thread per task constraints.
+- Implementation highlights:
+  - Returns `null` when `onboarded === true` (early return after hooks).
+  - Full-screen overlay: `fixed inset-0 z-[150] grid place-items-center p-4`, backdrop `bg-background/80 backdrop-blur-md` on a separate absolute layer.
+  - Modal card: `glass-strong rounded-3xl max-w-lg p-8 border border-white/[0.06] shadow-2xl`, animated in with Framer Motion (`scale: 0.95 → 1`, `y: 8 → 0`, `opacity`, ease `[0.22, 1, 0.36, 1]`, 0.3s).
+  - 4 steps via `AnimatePresence mode="wait" initial={false}` keyed on `step`: enter `{ x: 40, opacity: 0 }`, exit `{ x: -40, opacity: 0 }`, duration 0.3, same ease. `initial={false}` avoids double-animation with the modal entrance on first mount.
+  - Step 1 Welcome: `<Triangle className="size-16 text-primary fill-primary" />` (exact class per spec), "Welcome to Project Delta" h2, subtitle "Your spatial learning OS for JEE 2026", Sparkles badge "4 quick steps · about 30 seconds". "Get started" = the Next button.
+  - Step 2 Profile: name input (ref + autofocus via useEffect with 80ms timeout so AnimatePresence has mounted it), exam `<select>` with the 4 specified options, bio textarea (`min-h-[80px] resize-none`). All prefilled from `profile` and call `setProfile({...})` on change. Next disabled when `name.trim()` is empty.
+  - Step 3 Theme: `grid grid-cols-3 gap-3` of buttons (Dark/Light/System with Moon/Sun/Monitor). Selected card → `border-primary bg-primary/5` + icon/label `text-primary`; unselected → `border-border hover:border-primary/40`. Calls `setTheme(...)` on click, does NOT auto-advance (user clicks Next). Each card has `aria-label` + `aria-pressed`.
+  - Step 4 Finish: Check icon in `bg-primary/10` circle, "You're all set!" heading, summary card (Name / Exam / Theme) using a small `SummaryRow` helper with the matching theme icon. "Start studying" button calls `setOnboarded(true)`.
+  - Top progress: 4px (`h-1`) rounded-full track `bg-white/5` with `bg-primary` fill animated via `motion.div` `animate={{ width: \`${(step/4)*100}%\` }}`. Includes `role="progressbar"` + aria-valuemin/max/now and a "Step X of 4" / "N steps left" caption.
+  - Footer: Back (disabled on step 1, `text-muted-foreground` → hover `text-foreground`), spacer, Next (primary pill `bg-primary text-primary-foreground rounded-full px-6 py-2.5 text-sm font-semibold hover:opacity-90`) on steps 1-3, "Start studying" (Sparkles + label) on step 4. Disabled Next uses `opacity-40 cursor-not-allowed`.
+  - "Skip onboarding →" text link in bottom-right (`text-[0.7rem] text-muted-foreground/60 hover:text-muted-foreground`) calls `setOnboarded(true)` directly — sits below the nav row so it never overlaps Next.
+  - Accessibility: modal card has `role="dialog" aria-modal="true" aria-label="Project Delta onboarding"`. NO Escape handler anywhere (user must finish or Skip — per spec). Theme cards have `aria-label` + `aria-pressed`. Inputs are wrapped in `<label>` with visible `<FieldLabel>` text.
+  - Color discipline: only `var(--token)`-based classes (`text-primary`, `bg-primary`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-background`). No hardcoded oklch literals in the new file.
+  - `prefers-reduced-motion`: no `repeat: Infinity` animations used; Framer Motion auto-degrades transitions. Project's global `@media (prefers-reduced-motion: reduce)` block in globals.css covers keyframe-based classes.
+  - TypeScript strict: typed `ThemeOption` interface, `EXAM_OPTIONS` as const tuple, `EASE` typed as `[number, number, number, number]`, store selectors use the `useDelta((s) => ...)` selector form to minimize re-renders.
+- Verification: `cd /home/z/my-project && bun run lint 2>&1 | tail -20` → clean (eslint exits 0, no errors/warnings). Also ran `npx tsc --noEmit` and grepped for OnboardingFlow — no type errors in the new file. File is 430 lines.
+
+Stage Summary: The OnboardingFlow component is complete and lint-clean. It is a self-contained `'use client'` named export in `src/lib/shell/OnboardingFlow.tsx` that the main thread can drop into AppShell (rendered after the boot splash, alongside/above the main shell). It consumes the existing store API (`onboarded`, `setOnboarded`, `profile`, `setProfile`, `theme`, `setTheme`) without any store changes. All styling uses the project's token system and existing `glass-strong` utility, matching the visual language of Spotlight/ShortcutsHelp. The 4-step flow has slide/fade transitions, a top progress bar, Back/Next navigation with validation (name required on step 2), a Skip link, and full a11y attributes (dialog role, aria-modal, progressbar role, aria-pressed on theme cards, no Escape-to-close). Ready for AppShell integration by the main thread.
+
+---
+
+## Round 5 — QA-Driven Bug Fixes, Onboarding Flow, Widget State Persistence, New Profile Feature
+
+### Task ID: R5 (main thread) + R5-A (subagent)
+### Agent: Z.ai Code (main) + frontend-styling-expert
+
+### Current Project Status (start of Round 5)
+
+Project Delta was stable at the end of Round 4 (Phase B, 11 widget types, AI backend + localStorage persistence working). This round began with a full agent-browser QA pass across all 12 pages, which surfaced one critical systemic bug (floating footer) plus several polish opportunities. No runtime errors or test failures were present at start — `bun run lint` was clean and all pages returned HTTP 200.
+
+**QA method:** agent-browser opened each of the 12 pages, captured screenshots, and a vision-based QA subagent produced a per-page report flagging layout/contrast/truncation issues. The single highest-impact systemic bug was the **floating footer**: the `<footer>` used `mt-auto` but its parent scroll container was not a `flex flex-col`, so `mt-auto` had no effect — the footer floated mid-screen on short pages instead of pinning to the viewport bottom.
+
+---
+
+### What Was Done This Round
+
+#### 1. Sticky Footer Fix (CRITICAL systemic bug)
+- **File:** `src/lib/shell/AppShell.tsx`
+- **Problem:** The scroll container was `absolute top-24 ... overflow-y-auto` with two children: an animated `motion.div` (page) and a `<footer>` with `mt-auto`. Because the parent was not `flex flex-col`, `mt-auto` did nothing — on short pages the footer floated in the middle of the viewport; on tall pages it sometimes clipped.
+- **Fix:** Wrapped both children in `<div className="min-h-full flex flex-col">`, gave the page `motion.div` `className="flex-1"`, and kept `mt-auto shrink-0` on the footer. Now: short pages pin the footer to the viewport bottom; tall pages push the footer to the end of the scrollable content.
+- **Verified:** agent-browser measured `footerBottom === window.innerHeight` on a short page (Tests: 577===577, no scroll) and confirmed the footer scrolls with content on a tall page (Syllabus: footerTop=1426 at scrollTop=0, footerBottom=577 when scrolled to bottom — flush, no overlap).
+
+#### 2. R5-A: Onboarding Flow (NEW FEATURE — subagent)
+- **File:** `src/lib/shell/OnboardingFlow.tsx` (NEW, 430 LOC, created by frontend-styling-expert subagent)
+- **What:** A 4-step welcome modal (Welcome → Profile setup → Theme choice → Finish) that reads the existing `onboarded` store flag and self-gates (renders `null` when `onboarded === true`). Uses Framer Motion step transitions, a progress bar, autofocus on the name input, validation (Next disabled when name empty), a "Skip onboarding →" link, and full a11y (`role="dialog"`, `aria-modal`, progressbar aria-values). Token-disciplined (no hardcoded oklch literals).
+- **Integration:** AppShell renders `<OnboardingFlow />` after the boot splash completes (so the persisted store has rehydrated). The component self-gates on `onboarded`.
+- **Replay:** A "Replay onboarding" button was added to Settings (see below) so the flow is reachable for demo/testing — it calls `setOnboarded(false)`.
+- **Verified:** agent-browser stepped through all 4 steps end-to-end (Welcome → Profile input present → Theme Dark/Light/System present → Finish "Start studying" → dialog closes). Each step transition worked; the dialog closed correctly on completion.
+
+#### 3. GoalTracker + FlashcardReview State Persistence (REAL improvement)
+- **Files:** `src/lib/store/delta.ts`, `src/lib/widgets/kinds/goalTracker.tsx`, `src/lib/widgets/kinds/flashcardReview.tsx`, `src/lib/pages/HomePage.tsx`
+- **Problem (from Round 4 worklog):** GoalTracker checkboxes and FlashcardReview progress used local `useState` — toggling a goal or reviewing a card was lost on page reload.
+- **Fix:** Promoted both to the persisted delta store.
+  - Added `goals: Goal[]` and `flashcardProgress: FlashcardProgress` to store state + `partialize` (so they survive reloads via localStorage).
+  - Added store actions: `toggleGoal`, `addGoal`, `removeGoal`, `recordFlashcardReview`, `resetFlashcardProgress`.
+  - GoalTracker widget now reads `goals` from the store and calls `toggleGoal`/`addGoal`/`removeGoal` directly (like StudyTimer already does). Added a per-row delete button (X icon, visible on hover).
+  - FlashcardReview widget records each review to the store via `recordFlashcardReview(cardId, got)` and displays an "all-time: X✓ Y✗" stat line (persisted). Session-level progress stays local (intentional — you review the deck fresh each time).
+  - HomePage's `dataFor` no longer passes hardcoded goals to GoalTracker (the widget reads them from the store); it only passes the weekly-hours context for the progress ring.
+- **Trigger justified (architecture rule 1):** This is NOT a new abstraction — it reuses the existing persisted store (same pattern as StudyTimer). No new behavior was introduced; the `renderer` behavior is still the only behavior on both widgets. This stays within Phase B.
+- **Verified:** agent-browser toggled "Solve 20 problems from HCV" to done, reloaded the page, and confirmed the goal was still marked done (`line-through` class present after reload). End-to-end persistence confirmed.
+
+#### 4. Profile Page — "Focus Sessions" Section (NEW FEATURE)
+- **File:** `src/lib/pages/ProfilePage.tsx`
+- **What:** Added a new "Focus Sessions" card that visualizes the persisted `studySessions` store data (which StudyTimer records but nothing previously displayed). Shows: total focus hours, a scrollable list of the 5 most recent sessions (preset, minutes, relative time via `<Time>`, +10 XP badge), and an empty state with a CTA to the dashboard timer.
+- **Why:** The QA report flagged "large empty space below Quick Links" on the Profile page. This both fixes that AND adds a feature that closes the loop on the StudyTimer → store → visualization data flow.
+- **Verified:** agent-browser confirmed "Focus Sessions", "total focus", and session list text all render.
+
+#### 5. Settings Page — "Getting Started" Section (NEW FEATURE)
+- **File:** `src/lib/pages/SettingsPage.tsx`
+- **What:** Added a new "Getting Started" card with two actions:
+  - **Replay onboarding** — calls `setOnboarded(false)` to re-trigger the OnboardingFlow modal. Makes the onboarding feature reachable for demo/testing (the default seed has `onboarded: true`, so otherwise the flow is never seen).
+  - **Reset flashcard stats** — calls `resetFlashcardProgress()` to clear the all-time got/missed counters. Shows the current count (`X✓ Y✗`). Disabled when both are zero. This wires up the `resetFlashcardProgress` store action (avoiding dead code).
+- Also updated the `storageBytes` memo to include `goals` and `flashcardProgress` in the persisted-size estimate (keeps the storage-usage bar accurate).
+- **Verified:** agent-browser confirmed "Getting Started", "Replay onboarding", and "Reset flashcard stats" all render, and the Replay button successfully opened the onboarding modal.
+
+#### 6. Dead Code Removal (architecture rule 2)
+- Removed the leftover local `toggleGoal` function in goalTracker.tsx that referenced the now-deleted `setGoals` (it shadowed the store action and would have been a compile error).
+- Removed the unused `goalProgress` variable in goalTracker.tsx (pre-existing dead code, cleaned up while editing).
+- Removed the unused `resetFlashcardProgress` selector from flashcardReview.tsx (the widget doesn't reset all-time stats — that lives in Settings now).
+
+---
+
+### Verification Results
+
+- **Lint:** Clean — `bun run lint` passes with no errors or warnings.
+- **Dev server:** All GET / returning 200; no `⨯` errors, no `ReferenceError`, no 500s in the recent dev.log (the old `mounted is not defined` errors are from a pre-Round-5 hot-reload cycle and are already fixed).
+- **AI service:** Health check passes on port 3030.
+- **Agent Browser QA:**
+  - ✅ Footer pins to viewport bottom on short pages (Tests: footerBottom=577=vh, no scroll needed)
+  - ✅ Footer scrolls with content on tall pages (Syllabus: footerTop=1426 at top, footerBottom=577 flush at bottom when scrolled)
+  - ✅ Goal persistence: toggle → reload → state survives (line-through class present after reload)
+  - ✅ Onboarding flow: all 4 steps work end-to-end, dialog opens from Settings "Replay" and closes on "Start studying"
+  - ✅ Profile "Focus Sessions" section renders with total hours + session list
+  - ✅ Settings "Getting Started" section renders with Replay + Reset flashcard buttons
+  - ✅ No hydration mismatches, no console errors
+
+### Self-Verification Greps (Architecture Rule 4)
+- ✅ No speculative abstractions: still only `renderer` and `navigation` behaviors; no `datasource`/`interaction`/`persistence` behaviors, no `layouts/free.ts`, no `PropertyPanel`, no store split (only `delta.ts`).
+- ✅ No dead code: removed the shadowed `toggleGoal`, unused `goalProgress`, and unused `resetFlashcardProgress` selector. The store's `resetFlashcardProgress` action IS used (Settings page).
+- ✅ CSS token discipline: new OnboardingFlow uses only `var(--token)` classes; Profile/Settings additions use tokens + existing entity identity oklch literals for the storage-count colors (consistent with the existing Settings pattern).
+- ✅ One phase at a time: still Phase B; goal/flashcard persistence reuses the existing store (no new datasource behavior introduced).
+
+---
+
+### Unresolved Issues / Risks / Next-Phase Recommendations
+
+#### Known Issues
+1. **AI service process persistence** — Still a known issue from Round 4: the sandbox reaps the backgrounded AI service when its parent bash session ends. It is running now (started this round) but may not survive a container reboot. **Recommended fix:** add `cd mini-services/ai-service && bun run dev &` to `/start.sh` or a process manager so it auto-launches on boot.
+2. **Next.js dev overlay "Issues" badge** — The bottom-left dev-tools indicator appears in dev screenshots (flagged by QA) but is dev-only and does NOT appear in production. Did not disable via `next.config.ts` to avoid risking an unknown config key breaking the build. Low priority.
+3. **Subject colors grayscale** — Pre-existing design choice (seed uses `oklch(L 0 H)` chroma=0). Not changed this round.
+
+#### Architecture — Phase Triggers Not Yet Met
+4. **Phase C (datasource behavior):** GoalTracker/FlashcardReview now persist via the store, but still don't pull from a live backend. Trigger: a widget needs real backend data (e.g., a "recent doubts" widget hitting a doubts API).
+5. **Phase D (interaction/drag-resize):** No product commitment to rearrangeable dashboard. Trigger: product decision to allow widget rearranging.
+6. **Phase E (PropertyPanel):** No behavior has a second configurable property. Trigger: a behavior grows multiple configurable properties.
+7. **Phase G (store split):** Only one domain store. Trigger: auth/login is implemented.
+
+#### Recommended Next Steps (Priority Order)
+1. **Persistent AI service** — Add the AI service to `/start.sh` so it auto-starts on container boot and survives bash session ends.
+2. **More flashcard decks** — Add subject-specific flashcard decks in seed data + a deck selector in the FlashcardReview widget (now that progress persists, multi-deck tracking is feasible).
+3. **Onboarding → seed sync** — When a user completes onboarding, the profile/exam/theme they chose already persist; consider also seeding a few default goals/notes based on their exam choice for a more personalized first-run experience.
+4. **Phase C trigger** — When the first widget needs live backend data, introduce the `datasource` behavior.
+5. **Mobile responsiveness audit** — The new Profile "Focus Sessions" list and Settings "Getting Started" section should be tested on mobile viewports.

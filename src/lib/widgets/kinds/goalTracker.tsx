@@ -1,17 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { Target, Check, Plus } from 'lucide-react';
+import { Target, Check, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/delta-utils';
-
-interface Goal {
-  id: string;
-  label: string;
-  done: boolean;
-}
+import { useDelta } from '@/lib/store/delta';
 
 interface GoalTrackerData {
-  goals: Goal[];
   weeklyHoursStudied: number;
   weeklyHoursGoal: number;
 }
@@ -25,12 +19,14 @@ interface GoalTrackerWidgetProps {
  * GoalTracker — weekly study goals with interactive checkboxes and a
  * circular progress ring showing hours-studied vs. weekly target.
  *
- * Uses only the `renderer` behavior (Phase B). Goal state is local to
- * the widget for this round — promoting it to the store would be a
- * Phase C datasource trigger.
+ * Goal state lives in the persisted delta store (Round 5 promotion),
+ * so checkboxes survive page reloads. Uses only the `renderer` behavior.
  */
 export function GoalTrackerWidget({ data }: GoalTrackerWidgetProps) {
-  const [goals, setGoals] = useState<Goal[]>(data.goals ?? []);
+  const goals = useDelta((s) => s.goals);
+  const toggleGoal = useDelta((s) => s.toggleGoal);
+  const addGoal = useDelta((s) => s.addGoal);
+  const removeGoal = useDelta((s) => s.removeGoal);
   const [newGoalText, setNewGoalText] = useState('');
   const [adding, setAdding] = useState(false);
 
@@ -40,21 +36,16 @@ export function GoalTrackerWidget({ data }: GoalTrackerWidgetProps) {
 
   const completedCount = goals.filter((g) => g.done).length;
   const totalCount = goals.length;
-  const goalProgress = totalCount > 0 ? completedCount / totalCount : 0;
 
   // Ring geometry
   const RADIUS = 38;
   const CIRC = 2 * Math.PI * RADIUS;
   const dashOffset = CIRC * (1 - hourProgress);
 
-  function toggleGoal(id: string) {
-    setGoals((prev) => prev.map((g) => (g.id === id ? { ...g, done: !g.done } : g)));
-  }
-
-  function addGoal() {
+  function addNewGoal() {
     const text = newGoalText.trim();
     if (!text) return;
-    setGoals((prev) => [...prev, { id: `g-${Date.now()}`, label: text, done: false }]);
+    addGoal(text);
     setNewGoalText('');
     setAdding(false);
   }
@@ -120,34 +111,46 @@ export function GoalTrackerWidget({ data }: GoalTrackerWidgetProps) {
             </p>
           )}
           {goals.map((goal) => (
-            <button
+            <div
               key={goal.id}
-              type="button"
-              onClick={() => toggleGoal(goal.id)}
-              className={cn(
-                'flex items-center gap-2 text-left rounded-md px-1.5 py-1 transition-colors hover:bg-white/[0.04]',
-                goal.done && 'opacity-50',
-              )}
+              className="group flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-white/[0.04]"
             >
-              <span
+              <button
+                type="button"
+                onClick={() => toggleGoal(goal.id)}
                 className={cn(
-                  'grid place-items-center size-4 rounded border shrink-0 transition-colors',
-                  goal.done
-                    ? 'bg-primary border-primary text-primary-foreground'
-                    : 'border-border/60',
+                  'flex items-center gap-2 text-left flex-1 min-w-0',
+                  goal.done && 'opacity-50',
                 )}
               >
-                {goal.done && <Check className="size-2.5" />}
-              </span>
-              <span
-                className={cn(
-                  'text-xs text-foreground flex-1 truncate',
-                  goal.done && 'line-through',
-                )}
+                <span
+                  className={cn(
+                    'grid place-items-center size-4 rounded border shrink-0 transition-colors',
+                    goal.done
+                      ? 'bg-primary border-primary text-primary-foreground'
+                      : 'border-border/60',
+                  )}
+                >
+                  {goal.done && <Check className="size-2.5" />}
+                </span>
+                <span
+                  className={cn(
+                    'text-xs text-foreground flex-1 truncate',
+                    goal.done && 'line-through',
+                  )}
+                >
+                  {goal.label}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => removeGoal(goal.id)}
+                className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity shrink-0 p-0.5"
+                aria-label="Remove goal"
               >
-                {goal.label}
-              </span>
-            </button>
+                <X className="size-3" />
+              </button>
+            </div>
           ))}
 
           {/* Add goal input */}
@@ -158,7 +161,7 @@ export function GoalTrackerWidget({ data }: GoalTrackerWidgetProps) {
                 value={newGoalText}
                 onChange={(e) => setNewGoalText(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') addGoal();
+                  if (e.key === 'Enter') addNewGoal();
                   if (e.key === 'Escape') {
                     setAdding(false);
                     setNewGoalText('');
