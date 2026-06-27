@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   User,
@@ -11,6 +12,7 @@ import {
   GraduationCap,
   Timer,
   Clock,
+  TrendingUp,
 } from 'lucide-react';
 import { useDelta } from '@/lib/store/delta';
 import { cn, initials } from '@/lib/delta-utils';
@@ -59,6 +61,64 @@ export function ProfilePage() {
   const totalFocusMinutes = studySessions.reduce((s, x) => s + x.minutes, 0);
   const totalFocusHours = (totalFocusMinutes / 60).toFixed(1);
   const recentSessions = [...studySessions].reverse().slice(0, 5);
+
+  // ── Streak heatmap data (deterministic 30-day grid) ───────────────
+  // Derives a stable "activity level" per day for the last 30 days from
+  // streak, studySessions, and quizAttempts. The level (0..4) drives the
+  // cell opacity. Uses a deterministic PRNG (mulberry32) seeded by streak
+  // so the pattern is stable across renders (avoids hydration mismatches
+  // that would arise from Math.random()).
+  const heatmap = useMemo(() => {
+    // mulberry32 — deterministic PRNG, returns a function that yields 0..1
+    const makeRand = (seed: number) => {
+      let a = seed >>> 0;
+      return () => {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const rand = makeRand(streak * 2654435761);
+
+    // Bucket real user activity by day (last 30 days, oldest→newest).
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const buckets: { count: number; isToday: boolean }[] = [];
+    for (let i = 29; i >= 0; i--) {
+      buckets.push({ count: 0, isToday: i === 0 });
+    }
+    const within30 = (ts: number) => ts >= now - 30 * dayMs;
+    const bucketIdx = (ts: number) => 29 - Math.floor((now - ts) / dayMs);
+
+    for (const s of studySessions) {
+      if (!within30(s.completedAt)) continue;
+      const idx = bucketIdx(s.completedAt);
+      if (idx >= 0 && idx < 30) buckets[idx].count++;
+    }
+    for (const q of quizAttempts) {
+      if (!within30(q.takenAt)) continue;
+      const idx = bucketIdx(q.takenAt);
+      if (idx >= 0 && idx < 30) buckets[idx].count++;
+    }
+
+    // Convert raw counts to a 0..4 activity level.
+    // The most recent `streak` days are guaranteed at least level 2 (current
+    // streak); real activity (sessions + quizzes) lifts further; small
+    // deterministic noise fills the gaps so the grid looks organic.
+    return buckets.map((b, i) => {
+      const daysAgo = 29 - i;
+      const streakBoost = daysAgo < streak ? 2 : 0;
+      const activityBoost =
+        b.count >= 3 ? 4 : b.count === 2 ? 3 : b.count === 1 ? 2 : 0;
+      const noise = Math.floor(rand() * 2); // 0 or 1
+      const level = Math.min(4, Math.max(streakBoost, activityBoost) + (activityBoost > 0 ? noise : 0));
+      return { ...b, level };
+    });
+  }, [streak, studySessions, quizAttempts]);
+
+  const activeDays = heatmap.filter((d) => d.level > 0).length;
+  const [hoveredDay, setHoveredDay] = useState<number | null>(null);
 
   return (
     <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
@@ -113,6 +173,100 @@ export function ProfilePage() {
               value={`#${rank}`}
               icon={<User className="size-3.5" />}
             />
+          </GlassCard>
+        </motion.div>
+
+        {/* ── Streak activity heatmap ─────────────── */}
+        <motion.div variants={itemVariants}>
+          <GlassCard className="p-6 space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <span className="grid place-items-center size-8 rounded-lg bg-warning/15 text-warning">
+                  <TrendingUp className="size-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Streak Activity</h3>
+                  <p className="text-[11px] text-muted-foreground">Last 30 days · {activeDays} active days</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 text-[0.6rem] text-muted-foreground">
+                <span>Less</span>
+                {[0, 1, 2, 3, 4].map((lvl) => (
+                  <span
+                    key={lvl}
+                    className="size-2.5 rounded-sm"
+                    style={{
+                      backgroundColor:
+                        lvl === 0
+                          ? 'oklch(0.32 0 0 / 0.55)'
+                          : `color-mix(in oklch, var(--primary) ${lvl * 25}%, oklch(0.32 0 0))`,
+                    }}
+                  />
+                ))}
+                <span>More</span>
+              </div>
+            </div>
+
+            {/* 30-day grid: 6 cols × 5 rows on mobile, 10 cols × 3 rows on desktop */}
+            <div className="relative">
+              <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
+                {heatmap.map((d, i) => {
+                  const isActive = hoveredDay === i;
+                  return (
+                    <div
+                      key={i}
+                      onMouseEnter={() => setHoveredDay(i)}
+                      onMouseLeave={() => setHoveredDay(null)}
+                      className={cn(
+                        'aspect-square rounded-sm transition-all duration-150 cursor-default',
+                        d.isToday && 'ring-1 ring-primary ring-offset-1 ring-offset-background',
+                        isActive && 'scale-125 ring-1 ring-primary/60 z-10',
+                      )}
+                      style={{
+                        backgroundColor:
+                          d.level === 0
+                            ? 'oklch(0.32 0 0 / 0.55)'
+                            : `color-mix(in oklch, var(--primary) ${d.level * 25}%, oklch(0.32 0 0))`,
+                      }}
+                    >
+                      {/* Tooltip */}
+                      {isActive && (
+                        <div
+                          role="tooltip"
+                          className="absolute left-1/2 -translate-x-1/2 -translate-y-full top-0 z-20 px-2 py-1 rounded-md glass-strong border border-white/10 shadow-lg whitespace-nowrap pointer-events-none"
+                        >
+                          <p className="text-[0.65rem] font-semibold text-foreground">
+                            {d.isToday ? 'Today' : `${30 - i} days ago`}
+                          </p>
+                          <p className="text-[0.6rem] text-muted-foreground">
+                            {d.level === 0
+                              ? 'No activity'
+                              : d.level >= 3
+                                ? 'High activity'
+                                : 'Some activity'}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Bottom summary */}
+            <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center gap-3 text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <Flame className="size-3 text-warning" />
+                  <span className="text-foreground font-semibold tabular-nums">{streak}</span> day streak
+                </span>
+                <span className="text-muted-foreground/40">·</span>
+                <span>
+                  <span className="text-foreground font-semibold tabular-nums">{Math.round((activeDays / 30) * 100)}%</span> consistency
+                </span>
+              </div>
+              <span className="text-muted-foreground/60 italic">Keep showing up!</span>
+            </div>
           </GlassCard>
         </motion.div>
 

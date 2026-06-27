@@ -278,24 +278,34 @@ export function DoubtsPage() {
                 />
               )}
               {filteredThreads.map((thread) => (
-                <button
+                <div
                   key={thread.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     setActiveDoubt(thread.id);
                     setMobileSidebar(false);
                   }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveDoubt(thread.id);
+                      setMobileSidebar(false);
+                    }
+                  }}
                   className={cn(
-                    'delta-focusable w-full text-left p-3 rounded-xl transition-colors',
+                    'delta-focusable group w-full text-left p-3 rounded-xl transition-all duration-150 cursor-pointer',
+                    'outline-none focus-visible:ring-2 focus-visible:ring-primary/40',
                     activeDoubtId === thread.id
-                      ? 'glass-strong'
-                      : 'hover:bg-white/5',
+                      ? 'glass-strong ring-1 ring-primary/20'
+                      : 'hover:bg-white/5 hover:translate-x-0.5',
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm font-medium text-foreground line-clamp-2 flex-1">
                       {thread.title}
                     </p>
+                    {/* Delete button — separate from the card click target to avoid nested <button> */}
                     <IconButton
                       label="Delete thread"
                       size={7}
@@ -313,7 +323,7 @@ export function DoubtsPage() {
                       {thread.messages.length} msg · <Time ts={thread.createdAt} format={fmtRelative} />
                     </span>
                   </div>
-                </button>
+                </div>
               ))}
             </div>
           </div>

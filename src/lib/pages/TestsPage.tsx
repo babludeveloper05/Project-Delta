@@ -11,6 +11,12 @@ import {
   Trophy,
   Play,
   RotateCcw,
+  Filter,
+  ChevronDown,
+  ChevronUp,
+  Target,
+  Zap,
+  Timer,
 } from 'lucide-react';
 import { QUIZZES } from '@/lib/data/seed';
 import { useDelta, type QuizAttempt, type TabId } from '@/lib/store/delta';
@@ -57,6 +63,9 @@ export function TestsPage() {
   const [elapsed, setElapsed] = useState(0);
   const [resultScore, setResultScore] = useState(0);
   const [resultTotal, setResultTotal] = useState(0);
+  // Result-mode review controls
+  const [showIncorrectOnly, setShowIncorrectOnly] = useState(false);
+  const [collapsedSet, setCollapsedSet] = useState<Set<number>>(new Set());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const quiz = QUIZZES[activeQuizIdx];
@@ -79,6 +88,8 @@ export function TestsPage() {
     setCurrentQ(0);
     setAnswers(new Array(QUIZZES[idx].questions.length).fill(null));
     setElapsed(0);
+    setShowIncorrectOnly(false);
+    setCollapsedSet(new Set());
     setMode('active');
   }, []);
 
@@ -121,6 +132,32 @@ export function TestsPage() {
     const sec = s % 60;
     return `${m}:${sec.toString().padStart(2, '0')}`;
   };
+
+  // ── Result-mode review helpers ────────────────────
+  const toggleCollapsed = (i: number) => {
+    setCollapsedSet((prev) => {
+      const next = new Set(prev);
+      if (next.has(i)) next.delete(i);
+      else next.add(i);
+      return next;
+    });
+  };
+  const allCollapsed = collapsedSet.size === quiz?.questions.length;
+  const expandAll = () => setCollapsedSet(new Set());
+  const collapseAll = () => setCollapsedSet(new Set(quiz?.questions.map((_, i) => i) ?? []));
+
+  // Filtered review list (incorrect-only when toggled)
+  const reviewQuestions = useMemo(() => {
+    if (!quiz) return [];
+    return quiz.questions
+      .map((q, i) => ({ q, i, userAnswer: answers[i], correct: answers[i] === q.correctIndex }))
+      .filter((entry) => (showIncorrectOnly ? !entry.correct : true));
+  }, [quiz, answers, showIncorrectOnly]);
+
+  const incorrectCount = quiz
+    ? quiz.questions.reduce((s, q, i) => s + (answers[i] === q.correctIndex ? 0 : 1), 0)
+    : 0;
+  const accuracyPct = resultTotal > 0 ? Math.round((resultScore / resultTotal) * 100) : 0;
 
   return (
     <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
@@ -321,10 +358,10 @@ export function TestsPage() {
             animate="show"
             className="space-y-6"
           >
-            {/* Score circle */}
+            {/* Score circle + headline */}
             <motion.div
               variants={itemVariants}
-              className="flex flex-col items-center gap-4 py-6"
+              className="flex flex-col items-center gap-4 py-4"
             >
               <ProgressRing
                 value={resultScore}
@@ -349,36 +386,166 @@ export function TestsPage() {
               </div>
             </motion.div>
 
+            {/* Summary metrics row */}
+            <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <GlassCard className="p-3 flex items-center gap-3">
+                <span className="grid place-items-center size-9 rounded-lg bg-success/15 text-success shrink-0">
+                  <CheckCircle2 className="size-4" />
+                </span>
+                <div>
+                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{resultScore}</p>
+                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Correct</p>
+                </div>
+              </GlassCard>
+              <GlassCard className="p-3 flex items-center gap-3">
+                <span className="grid place-items-center size-9 rounded-lg bg-destructive/15 text-destructive shrink-0">
+                  <XCircle className="size-4" />
+                </span>
+                <div>
+                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{incorrectCount}</p>
+                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Wrong</p>
+                </div>
+              </GlassCard>
+              <GlassCard className="p-3 flex items-center gap-3">
+                <span className="grid place-items-center size-9 rounded-lg bg-primary/15 text-primary shrink-0">
+                  <Target className="size-4" />
+                </span>
+                <div>
+                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{accuracyPct}%</p>
+                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Accuracy</p>
+                </div>
+              </GlassCard>
+              <GlassCard className="p-3 flex items-center gap-3">
+                <span className="grid place-items-center size-9 rounded-lg bg-warning/15 text-warning shrink-0">
+                  <Timer className="size-4" />
+                </span>
+                <div>
+                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{fmtElapsed(elapsed)}</p>
+                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Time</p>
+                </div>
+              </GlassCard>
+            </motion.div>
+
             {/* Per-question review */}
             <motion.div variants={itemVariants} className="space-y-3">
-              <h3 className="text-sm font-semibold text-foreground">Review</h3>
-              {quiz.questions.map((q, i) => {
-                const userAnswer = answers[i];
-                const correct = userAnswer === q.correctIndex;
-                return (
-                  <GlassCard key={q.id} className="p-4 space-y-2">
-                    <div className="flex items-start gap-2">
-                      {correct ? (
-                        <CheckCircle2 className="size-4 text-success shrink-0 mt-0.5" />
-                      ) : (
-                        <XCircle className="size-4 text-destructive shrink-0 mt-0.5" />
-                      )}
-                      <p className="text-sm text-foreground flex-1">{q.prompt}</p>
-                    </div>
-                    <div className="pl-6 space-y-1">
-                      <p className="text-xs text-muted-foreground">
-                        Your answer: <span className={correct ? 'text-success' : 'text-destructive'}>{userAnswer !== null ? q.options[userAnswer] : '—'}</span>
-                      </p>
-                      {!correct && (
-                        <p className="text-xs text-muted-foreground">
-                          Correct: <span className="text-success">{q.options[q.correctIndex]}</span>
-                        </p>
-                      )}
-                      <p className="text-xs text-muted-foreground/70 italic">{q.explanation}</p>
-                    </div>
-                  </GlassCard>
-                );
-              })}
+              {/* Review header + controls */}
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <Zap className="size-4 text-primary" />
+                  Review
+                  <span className="text-xs text-muted-foreground font-normal">
+                    ({reviewQuestions.length} of {quiz.questions.length})
+                  </span>
+                </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {/* Expand/collapse all */}
+                  <GhostButton
+                    className="text-xs gap-1.5"
+                    onClick={allCollapsed ? expandAll : collapseAll}
+                  >
+                    {allCollapsed ? (
+                      <>
+                        <ChevronUp className="size-3.5" /> Expand all
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="size-3.5" /> Collapse all
+                      </>
+                    )}
+                  </GhostButton>
+                  {/* Incorrect-only filter — only meaningful if there are wrong answers */}
+                  {incorrectCount > 0 && (
+                    <GhostButton
+                      active={showIncorrectOnly}
+                      className="text-xs gap-1.5"
+                      onClick={() => setShowIncorrectOnly((v) => !v)}
+                    >
+                      <Filter className="size-3.5" />
+                      {showIncorrectOnly ? 'Showing incorrect' : 'Incorrect only'}
+                    </GhostButton>
+                  )}
+                </div>
+              </div>
+
+              {/* Empty state when filter hides everything */}
+              {reviewQuestions.length === 0 && (
+                <GlassCard className="p-6 text-center">
+                  <CheckCircle2 className="size-6 text-success mx-auto mb-2" />
+                  <p className="text-sm text-foreground font-medium">All correct!</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    No incorrect answers to review.
+                  </p>
+                </GlassCard>
+              )}
+
+              <AnimatePresence mode="popLayout">
+                {reviewQuestions.map(({ q, i, userAnswer, correct }) => {
+                  const collapsed = collapsedSet.has(i);
+                  return (
+                    <motion.div
+                      key={q.id}
+                      layout
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.2 }}
+                    >
+                      <GlassCard className="p-4 space-y-2">
+                        {/* Question header row — clickable to expand/collapse */}
+                        <button
+                          type="button"
+                          onClick={() => toggleCollapsed(i)}
+                          className="delta-focusable w-full flex items-start gap-2 text-left rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                          aria-label={collapsed ? 'Expand explanation' : 'Collapse explanation'}
+                        >
+                          {correct ? (
+                            <CheckCircle2 className="size-4 text-success shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="size-4 text-destructive shrink-0 mt-0.5" />
+                          )}
+                          <p className="text-sm text-foreground flex-1">{q.prompt}</p>
+                          {/* Difficulty badge — uses quiz-level difficulty */}
+                          <Badge
+                            variant={
+                              quiz.difficulty === 'Advanced' ? 'danger' :
+                              quiz.difficulty === 'Intermediate' ? 'warning' : 'success'
+                            }
+                            size="sm"
+                            className="shrink-0"
+                          >
+                            {quiz.difficulty}
+                          </Badge>
+                          {collapsed ? (
+                            <ChevronDown className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+                          ) : (
+                            <ChevronUp className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+                          )}
+                        </button>
+                        {/* Detail — hidden when collapsed */}
+                        {!collapsed && (
+                          <div className="pl-6 space-y-1">
+                            <p className="text-xs text-muted-foreground">
+                              Your answer:{' '}
+                              <span className={correct ? 'text-success' : 'text-destructive'}>
+                                {userAnswer !== null ? q.options[userAnswer] : '—'}
+                              </span>
+                            </p>
+                            {!correct && (
+                              <p className="text-xs text-muted-foreground">
+                                Correct:{' '}
+                                <span className="text-success">{q.options[q.correctIndex]}</span>
+                              </p>
+                            )}
+                            <p className="text-xs text-muted-foreground/70 italic pt-1 border-t border-white/5">
+                              {q.explanation}
+                            </p>
+                          </div>
+                        )}
+                      </GlassCard>
+                    </motion.div>
+                  );
+                })}
+              </AnimatePresence>
             </motion.div>
 
             {/* Actions */}

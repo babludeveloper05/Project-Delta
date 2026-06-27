@@ -76,9 +76,10 @@ export function ProgressRing({
         <text
           x="50%"
           y="50%"
-          dominantBaseline="central"
+          dominantBaseline="middle"
           textAnchor="middle"
-          className="fill-foreground text-[0.7rem] font-semibold"
+          className="fill-foreground text-[0.75rem] font-bold"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
           transform={`rotate(90 ${size / 2} ${size / 2})`}
         >
           {label}

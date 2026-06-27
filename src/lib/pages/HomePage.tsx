@@ -156,6 +156,24 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
       };
     }
 
+    case 'weeklySchedule': {
+      // Map the WEEKLY_ACTIVITY seed into DayDatum, marking "today" as the
+      // day at the current weekday index (0=Sun..6=Sat). WEEKLY_ACTIVITY is
+      // ordered Mon..Sun, so we shift accordingly.
+      const todayIdx = new Date().getDay(); // 0..6, Sun..Sat
+      // Convert Sun..Sat index into Mon..Sun index (Mon=0..Sun=6)
+      const todayMonFirst = (todayIdx + 6) % 7;
+      return {
+        goalMinutes: 240,
+        days: WEEKLY_ACTIVITY.map((d, i) => ({
+          day: d.day,
+          minutes: d.minutes,
+          xp: d.xp,
+          isToday: i === todayMonFirst,
+        })),
+      };
+    }
+
     default:
       return {};
   }

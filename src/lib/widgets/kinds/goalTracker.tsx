@@ -113,7 +113,7 @@ export function GoalTrackerWidget({ data }: GoalTrackerWidgetProps) {
           {goals.map((goal) => (
             <div
               key={goal.id}
-              className="group flex items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-white/[0.04]"
+              className="group flex items-center gap-2 rounded-md px-1.5 py-1 transition-all duration-150 hover:bg-white/[0.04] hover:translate-x-0.5"
             >
               <button
                 type="button"

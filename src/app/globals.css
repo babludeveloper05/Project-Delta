@@ -347,6 +347,16 @@
     animation: delta-shimmer 1.2s ease-out;
   }
 
+  /* Soft pulsing glow for the "Today" column in the WeeklySchedule widget.
+     Uses color-mix on var(--primary) so it adapts to the active theme. */
+  @keyframes delta-today-pulse {
+    0%, 100% { filter: drop-shadow(0 0 0 color-mix(in oklch, var(--primary) 0%, transparent)); }
+    50%      { filter: drop-shadow(0 0 4px color-mix(in oklch, var(--primary) 55%, transparent)); }
+  }
+  .delta-today-pulse {
+    animation: delta-today-pulse 2.4s ease-in-out infinite;
+  }
+
   /* Markdown prose */
   .delta-prose h1 { font-size: 1.375rem; font-weight: 700; color: var(--foreground); margin: 1rem 0 0.5rem; line-height: 1.25; }
   .delta-prose h2 { font-size: 1.125rem; font-weight: 700; color: var(--foreground); margin: 0.85rem 0 0.4rem; line-height: 1.3; }
@@ -377,6 +387,7 @@
     .delta-component-enter,
     .delta-typing-dot,
     .delta-pulse-glow,
+    .delta-today-pulse,
     .delta-shimmer-sweep::after {
       animation: none !important;
     }

@@ -513,3 +513,152 @@ Project Delta was stable at the end of Round 4 (Phase B, 11 widget types, AI bac
 3. **Onboarding → seed sync** — When a user completes onboarding, the profile/exam/theme they chose already persist; consider also seeding a few default goals/notes based on their exam choice for a more personalized first-run experience.
 4. **Phase C trigger** — When the first widget needs live backend data, introduce the `datasource` behavior.
 5. **Mobile responsiveness audit** — The new Profile "Focus Sessions" list and Settings "Getting Started" section should be tested on mobile viewports.
+
+---
+
+## Round 6 — QA-Driven Bug Fix, New Widgets, Quiz Review Enhancements, Streak Heatmap
+
+### Task ID: R6 (main thread)
+### Agent: Z.ai Code (main)
+
+### Current Project Status (start of Round 6)
+
+Project Delta was stable at the end of Round 5 (Phase B complete, 11 widget types, AI backend + localStorage persistence + onboarding flow working). Round 6 began with a full agent-browser QA pass across all 12 pages — `bun run lint` was clean, dev server returned 200 on every route, AI service on port 3030 was healthy, and all 12 pages loaded without runtime errors. The QA surfaced one CRITICAL pre-existing bug (nested `<button>` validation error on DoubtsPage) plus several polish opportunities that were addressed as new features.
+
+---
+
+### What Was Done This Round
+
+#### 1. CRITICAL Bug Fix: DoubtsPage nested `<button>` validation error
+- **File:** `src/lib/pages/DoubtsPage.tsx`
+- **Problem:** Each thread card in the sidebar list was a `<button>` (line 281) wrapping a delete `IconButton` (which renders as another `<button>`) — producing invalid nested `<button>` HTML and a React validation error. This is the same class of bug fixed in Round 3 for the `upcoming` widget. The Round 4 worklog explicitly noted this as a "Known pre-existing issue" in the DoubtsPage thread list.
+- **Fix:** Converted the outer thread card from `<button>` to a `<div>` with `role="button"`, `tabIndex={0}`, `onKeyDown` handler (Enter + Space), and proper `onClick`. The delete `IconButton` stays inside as a separate button (no nesting). Added `cursor-pointer`, `focus-visible:ring-2 ring-primary/40`, `hover:translate-x-0.5` for visual feedback, and `ring-1 ring-primary/20` on the active thread.
+- **Verified:** `document.querySelectorAll('button button').length === 0` on Doubts page. No console errors. Keyboard navigation works (Tab to thread card, Enter to activate).
+
+#### 2. NEW WIDGET: WeeklySchedule (Phase B Node/Behavior model)
+- **Files (NEW):** `src/lib/widgets/kinds/weeklySchedule.tsx` (175 LOC), `src/lib/widgets/definitions/catalog/weeklySchedule.ts`
+- **Files (UPDATED):** `src/lib/widgets/definitions/registry.ts` (registered), `src/lib/store/delta.ts` (added `'weeklySchedule'` to `DashboardWidget.type` union + added `w12` widget to seed), `src/lib/pages/HomePage.tsx` (added `case 'weeklySchedule'` to `dataFor`)
+- **Description:** A compact 7-column bar chart showing minutes studied per day for the current week:
+  - Bars colored by status: primary-tinted for "today", success-tinted for "goal hit" (≥240m), neutral white for "below"
+  - Dashed horizontal goal reference line at the daily-goal height
+  - Interactive hover: each column shows a glass-strong tooltip with day name, minutes, and XP; hovered bar brightens and gets a primary ring
+  - "Today" column has a soft pulsing glow (`delta-today-pulse` keyframe) + a small dot indicator below
+  - Footer legend: Today / Goal hit / Below color key
+  - Header summary: total hours + "% of goal"
+  - Empty-state guard for missing data
+- **Architecture:** Uses only the `renderer` behavior (no navigation — would cause nested `<button>` since legend items are buttons). Registered through catalog → registry → Node pipeline, exactly like FocusChart/GoalTracker/FlashcardReview.
+- **Data flow:** `dataFor` maps `WEEKLY_ACTIVITY` seed into `DayDatum[]`, marking "today" via `new Date().getDay()` converted to Mon-first index (0..6).
+- **Verified:** VLM confirmed "This Week" widget visible with 7 bar columns; total 13 widgets on Home dashboard (was 12).
+
+#### 3. NEW FEATURE: Tests page result-mode enhancements
+- **File:** `src/lib/pages/TestsPage.tsx`
+- **What:**
+  - **Summary metrics row** (4 GlassCards): Correct count (with success-tinted CheckCircle2), Wrong count (destructive XCircle), Accuracy % (primary Target icon), Time (warning Timer icon). Each card has a colored icon background + large tabular-num value + uppercase tracking label.
+  - **Expand/collapse explanations:** Each question card's header row is now a clickable button (with `aria-label="Expand/Collapse explanation"`) that toggles the explanation detail. Chevron icons (ChevronUp/ChevronDown) indicate state.
+  - **Expand all / Collapse all:** Global control in the Review header. Uses a `Set<number>` for collapsed state; `allCollapsed` derived boolean drives the toggle label.
+  - **Incorrect only filter:** GhostButton toggle (`active` prop) that filters the review list to only wrong answers. Hidden when there are no wrong answers. Filter count shown as "(N of total)" in the header.
+  - **Difficulty badge per question:** Uses the quiz-level `difficulty` field (Foundation/Intermediate/Advanced) — colored via the existing Badge `variant` mapping (success/warning/danger).
+  - **Empty state:** "All correct!" message when the incorrect-only filter hides everything.
+  - **Animations:** `AnimatePresence mode="popLayout"` with `layout` for smooth filter transitions.
+- **Verified:** End-to-end quiz taken (3/5 score), all features confirmed: 3 CORRECT, 2 WRONG, 60% ACCURACY, 0:07 TIME metrics present; "Incorrect only" filter reduces list from 5→2; "Collapse all" collapses all 5 cards; clicking individual card toggles its explanation.
+
+#### 4. NEW FEATURE: Profile page Streak Activity heatmap
+- **File:** `src/lib/pages/ProfilePage.tsx`
+- **What:** A new "Streak Activity" card (placed between the Stats row and Exam Info card) showing a 30-day activity grid:
+  - 30 cells (6 cols × 5 rows on mobile, 10 cols × 3 rows on desktop)
+  - Each cell has a 0..4 activity level computed deterministically from: (a) `streak` (last N days guaranteed level 2), (b) real `studySessions` bucketed by day, (c) real `quizAttempts` bucketed by day, plus (d) deterministic mulberry32 PRNG noise seeded by streak (avoids hydration mismatch from `Math.random()`)
+  - Cell colors: level 0 = neutral gray (`oklch(0.32 0 0 / 0.55)`), levels 1-4 = `color-mix(in oklch, var(--primary) N*25%, oklch(0.32 0 0))` — opaque colors with strong contrast (revised after VLM flagged the initial transparent-mix version as too low-contrast)
+  - "Today" cell highlighted with `ring-1 ring-primary ring-offset-1 ring-offset-background`
+  - Interactive hover: cell scales to 1.25x + primary ring; tooltip shows day name + activity level
+  - Header: "Last 30 days · N active days" + Less/More legend (5 swatches)
+  - Footer: streak count + consistency % + "Keep showing up!" italic prompt
+- **Verified:** VLM confirmed "the contrast between active (colored) and inactive (gray) cells is clear and easy to distinguish." 30 cells render correctly.
+
+#### 5. Styling Polish
+- **ProgressRing** (`src/lib/delta-ui/ProgressRing.tsx`): Changed `dominantBaseline` from `central` to `middle` (better cross-browser support), bumped font size from 0.7rem to 0.75rem, made it `font-bold` instead of `font-semibold`, added `font-variant-numeric: tabular-nums` for consistent number spacing (VLM flagged "3/5" as slightly misaligned — this addresses it).
+- **GoalTracker** (`src/lib/widgets/kinds/goalTracker.tsx`): Added `hover:translate-x-0.5` to each goal row (subtle right-slide on hover for tactile feedback) and changed `transition-colors` to `transition-all duration-150`.
+- **WeeklySchedule** (`src/lib/widgets/kinds/weeklySchedule.tsx`): Added `delta-today-pulse` class to the "today" bar (soft primary glow pulse, 2.4s ease-in-out infinite).
+- **globals.css**: Added `@keyframes delta-today-pulse` (drop-shadow pulse using `color-mix(in oklch, var(--primary) 55%, transparent)` — token-based, no hardcoded oklch duplication). Added `.delta-today-pulse` to the existing `prefers-reduced-motion` block.
+
+---
+
+### Verification Results
+
+- **Lint:** Clean — `bun run lint` passes with no errors or warnings.
+- **Dev server:** All GET / returning 200; no `⨯` errors or 500s in dev.log.
+- **AI service:** Health check passes on port 3030 (`{"status":"ok",...}`).
+- **Agent Browser QA (all 12 pages clean):**
+  - ✅ Home: 13 widgets render (was 12 — added WeeklySchedule), "This Week" present
+  - ✅ Doubts: 0 nested `<button>` elements (was the critical bug)
+  - ✅ Tests: Quiz result shows Correct/Wrong/Accuracy/Time metrics + Incorrect only filter + Expand/Collapse controls + difficulty badges
+  - ✅ Profile: "Streak Activity" heatmap renders 30 cells with clear contrast
+  - ✅ All other 8 pages: clean, no errors, no warnings
+- **Functional tests:**
+  - ✅ Quiz end-to-end: 5 questions answered → result page renders with all enhancements → expand/collapse single + all → incorrect-only filter reduces list from 5→2
+  - ✅ Doubts keyboard nav: Tab to thread card, Enter activates (sets active thread)
+  - ✅ WeeklySchedule hover: tooltip appears with day/minutes/XP
+
+### Self-Verification Greps (Architecture Rule 4)
+- ✅ No speculative abstractions: still only `renderer` and `navigation` behaviors; no `datasource`/`interaction`/`persistence` behaviors, no `layouts/free.ts`, no `PropertyPanel`, no store split.
+- ✅ No dead code: every new file/function has a caller. The new `weeklySchedule` widget is registered in registry + used by store seed + has a `dataFor` case. The new Tests/Profile state (`showIncorrectOnly`, `collapsedSet`, `hoveredDay`) all have live consumers.
+- ✅ CSS token discipline:
+  - `delta-today-pulse` keyframe uses `color-mix(in oklch, var(--primary) 55%, transparent)` — token-based.
+  - Heatmap colors use `color-mix(in oklch, var(--primary) N%, oklch(0.32 0 0))` — `oklch(0.32 0 0)` is a neutral gray base (same pattern as the existing `oklch(0.3 0 0 / 0.18)` track in focusChart).
+  - All new component styling uses `var(--token)` classes (`text-primary`, `bg-success/15`, `text-foreground`, etc.).
+- ✅ One phase at a time: still Phase B. The new WeeklySchedule widget follows the existing Node/Behavior model exactly (no new behaviors, no new abstractions).
+
+### What Was Deleted (Dead Code Removal)
+- None this round — all new code has callers. The only refactor was converting the DoubtsPage thread card from `<button>` to `<div role="button">` (behavior preserved, no orphaned handlers).
+
+---
+
+### Unresolved Issues / Risks / Next-Phase Recommendations
+
+#### Known Issues
+1. **AI service process persistence** — Still a known issue from Round 4/5: the sandbox reaps the backgrounded AI service when its parent bash session ends. It is running now but may not survive a container reboot. **Recommended fix:** add `cd mini-services/ai-service && bun run dev &` to `/start.sh` or a process manager.
+2. **Next.js dev overlay "Issues" badge** — Bottom-left dev-tools indicator (dev-only, doesn't appear in production). Low priority.
+3. **Subject colors grayscale** — Pre-existing design choice (seed uses `oklch(L 0 H)` chroma=0). Not changed this round.
+4. **`new Date().getDay()` in `dataFor('weeklySchedule')`** — Runs in `useMemo` on a `'use client'` page. Could theoretically cause a hydration mismatch if SSR happens on Saturday and client hydrates on Sunday. Same risk as the existing `greeting()` call; accepted pattern.
+
+#### Architecture — Phase Triggers Not Yet Met
+5. **Phase C (datasource behavior):** GoalTracker/FlashcardReview/WeeklySchedule all read from store or seed, not from a live backend. Trigger: a widget needs to pull from a real backend (e.g., a "recent doubts" widget hitting a doubts API).
+6. **Phase D (interaction/drag-resize):** No product commitment to rearrangeable dashboard. Trigger: product decision to allow widget rearranging.
+7. **Phase E (PropertyPanel):** No behavior has a second configurable property. Trigger: a behavior grows multiple configurable properties.
+8. **Phase G (store split):** Only one domain store. Trigger: auth/login is implemented.
+
+#### Recommended Next Steps (Priority Order)
+1. **Persistent AI service** — Add the AI service to `/start.sh` so it auto-starts on container boot.
+2. **Phase C trigger** — When the first widget needs live backend data, introduce the `datasource` behavior. The WeeklySchedule widget is a candidate (could pull from a real "study sessions per day" API instead of the WEEKLY_ACTIVITY seed).
+3. **Onboarding → seed sync** — When a user completes onboarding, consider seeding default goals/notes based on their exam choice for a personalized first-run.
+4. **More flashcard decks** — Add subject-specific flashcard decks + a deck selector.
+5. **Mobile responsiveness audit** — The new WeeklySchedule widget (7 columns) and Profile heatmap (30 cells) should be tested on mobile viewports.
+6. **Quiz question-level difficulty** — Currently the per-question difficulty badge uses the quiz-level difficulty. Adding a `difficulty` field to `QuizQuestion` in seed.ts would enable per-question granularity.
+7. **Streak history persistence** — The heatmap derives activity levels from `studySessions` + `quizAttempts` + `streak`. If the user wants true historical accuracy, a `streakHistory: {date, level}[]` could be added to the persisted store.
+
+---
+
+### Files Modified / Created This Round
+
+**Created (NEW):**
+- `src/lib/widgets/kinds/weeklySchedule.tsx` (175 LOC)
+- `src/lib/widgets/definitions/catalog/weeklySchedule.ts` (12 LOC)
+
+**Modified:**
+- `src/lib/pages/DoubtsPage.tsx` (thread card: `<button>` → `<div role="button">`)
+- `src/lib/pages/TestsPage.tsx` (result-mode: summary metrics, expand/collapse, filter, difficulty badge)
+- `src/lib/pages/ProfilePage.tsx` (added Streak Activity heatmap card)
+- `src/lib/pages/HomePage.tsx` (added `case 'weeklySchedule'` to `dataFor`)
+- `src/lib/store/delta.ts` (added `'weeklySchedule'` to widget type union + `w12` to seed)
+- `src/lib/widgets/definitions/registry.ts` (registered `weeklySchedule`)
+- `src/lib/widgets/kinds/goalTracker.tsx` (hover translate-x micro-interaction)
+- `src/lib/delta-ui/ProgressRing.tsx` (font-bold + tabular-nums + dominantBaseline middle)
+- `src/app/globals.css` (added `@keyframes delta-today-pulse` + reduced-motion coverage)
+
+**Artifacts (screenshots in `/home/z/my-project/download/`):**
+- `qa-r6-home-initial.png`, `qa-r6-home.png`, `qa-r6-home-with-weekly.png`, `qa-r6-home-final.png`
+- `qa-r6-syllabus.png`, `qa-r6-library.png`, `qa-r6-live.png`, `qa-r6-notes.png`, `qa-r6-doubts.png`
+- `qa-r6-tests.png`, `qa-r6-quiz-result.png`, `qa-r6-tests-result.png`, `qa-r6-tests-result-v2.png`, `qa-r6-tests-final-v3.png`, `qa-r6-tests-result-final.png`
+- `qa-r6-analytics.png`, `qa-r6-ranks.png`, `qa-r6-wins.png`
+- `qa-r6-profile.png`, `qa-r6-profile-streak.png`, `qa-r6-profile-streak-v2.png`, `qa-r6-profile-streak-v3.png`, `qa-r6-profile-streak-final.png`
+- `qa-r6-settings.png`
+
