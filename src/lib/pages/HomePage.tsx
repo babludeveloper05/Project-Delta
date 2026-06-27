@@ -1,0 +1,241 @@
+'use client';
+
+import { useMemo } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Sparkles,
+  HelpCircle,
+  FileText,
+  BookOpen,
+  StickyNote,
+  Trophy,
+  BarChart3,
+  Flame,
+} from 'lucide-react';
+import { useDelta, type TabId, type DashboardWidget } from '@/lib/store/delta';
+import { cn, greeting, tint } from '@/lib/delta-utils';
+import {
+  GlassCard,
+  Badge,
+  SectionTitle,
+  Avatar,
+  Stat,
+} from '@/lib/delta-ui';
+import { Canvas } from '@/lib/canvas/Canvas';
+import { Node } from '@/lib/widgets/Node';
+import {
+  SUBJECTS,
+  LIVE_SESSIONS,
+  RECENT_ACTIVITY,
+  LEADERBOARD,
+  WEEKLY_ACTIVITY,
+} from '@/lib/data/seed';
+
+/* ------------------------------------------------------------------ */
+/*  dataFor — compute per-widget data from store + seed                */
+/* ------------------------------------------------------------------ */
+
+function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getState>) {
+  const { streak, xp, profile, quizAttempts } = store;
+
+  switch (widget.type) {
+    case 'streak':
+      return {
+        streak,
+        bars: [3, 5, 2, 7, 4, 6, streak],
+      };
+
+    case 'todayPlan':
+      return {
+        items: [
+          { time: '9:00', title: 'Rolling motion practice', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+          { time: '11:00', title: 'Molecular Orbital Theory', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+          { time: '2:00', title: "Bayes' theorem problems", subject: 'Math', color: 'oklch(0.8 0 300)' },
+          { time: '5:00', title: 'Rotational Dynamics quiz', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+        ],
+      };
+
+    case 'quickStats':
+      return {
+        xpK: `${(xp / 1000).toFixed(1)}K`,
+        rank: LEADERBOARD.find((e) => e.isYou)?.rank ?? 4,
+        totalRanks: LEADERBOARD.length,
+        todayXp: 320,
+      };
+
+    case 'subjectFocus':
+      return {
+        subjects: SUBJECTS.map((s) => ({
+          glyph: s.glyph,
+          name: s.name,
+          color: s.color,
+          progress: s.progress,
+        })),
+      };
+
+    case 'recentActivity':
+      return { items: RECENT_ACTIVITY.slice(0, 5) };
+
+    case 'weeklyGoal': {
+      const totalMin = WEEKLY_ACTIVITY.reduce((s, d) => s + d.minutes, 0);
+      const hours = Math.floor(totalMin / 60);
+      const minutes = totalMin % 60;
+      return { hours, minutes, goalHours: 20, currentMinutes: totalMin };
+    }
+
+    case 'upcoming': {
+      const liveNow = LIVE_SESSIONS.find((s) => s.status === 'live') ?? null;
+      const upcomingLive = LIVE_SESSIONS.find((s) => s.status === 'upcoming') ?? null;
+      return { liveNow, upcomingLive };
+    }
+
+    case 'motivation':
+      return {
+        quote: "The only way to do great work is to love what you do. Stay hungry, stay foolish.",
+        author: 'Steve Jobs',
+      };
+
+    default:
+      return {};
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Quick-launch rail config                                           */
+/* ------------------------------------------------------------------ */
+
+const QUICK_LAUNCH: { tab: TabId; label: string; icon: React.ReactNode; color: string }[] = [
+  { tab: 'doubts', label: 'Doubts', icon: <HelpCircle className="size-5" />, color: 'oklch(0.72 0 200)' },
+  { tab: 'tests', label: 'Tests', icon: <FileText className="size-5" />, color: 'oklch(0.78 0 300)' },
+  { tab: 'library', label: 'Library', icon: <BookOpen className="size-5" />, color: 'oklch(0.72 0 160)' },
+  { tab: 'notes', label: 'Notes', icon: <StickyNote className="size-5" />, color: 'oklch(0.78 0 65)' },
+  { tab: 'leaderboard', label: 'Ranks', icon: <Trophy className="size-5" />, color: 'oklch(0.82 0 85)' },
+  { tab: 'analytics', label: 'Analytics', icon: <BarChart3 className="size-5" />, color: 'oklch(0.7 0 280)' },
+];
+
+/* ------------------------------------------------------------------ */
+/*  HomePage                                                           */
+/* ------------------------------------------------------------------ */
+
+const containerVariants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.06 } },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 16 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.25, 0.46, 0.45, 0.94] } },
+};
+
+export function HomePage() {
+  const store = useDelta();
+  const { profile, streak, xp, widgets, setTab } = store;
+  const firstName = profile.name.split(' ')[0];
+
+  const widgetDataMap = useMemo(
+    () => Object.fromEntries(widgets.map((w) => [w.id, dataFor(w, store)])),
+    [store, widgets],
+  );
+
+  return (
+    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key="home"
+          variants={containerVariants}
+          initial="hidden"
+          animate="show"
+          className="space-y-8"
+        >
+          {/* ── Header ─────────────────────────────────── */}
+          <motion.div variants={itemVariants} className="flex items-center justify-between flex-wrap gap-4">
+            <div className="flex items-center gap-4">
+              <Avatar name={profile.name} size={14} color={profile.avatarColor} ring />
+              <div>
+                <h1 className="text-2xl font-bold text-foreground">
+                  {greeting()}, {firstName}
+                </h1>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Keep the momentum going
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <GlassCard className="flex items-center gap-2 px-4 py-2">
+                <Flame className="size-4 text-primary" />
+                <span className="text-sm font-semibold tabular-nums">{streak}</span>
+                <span className="text-xs text-muted-foreground">day streak</span>
+              </GlassCard>
+
+              <GlassCard className="flex items-center gap-2 px-4 py-2">
+                <Sparkles className="size-4 text-primary" />
+                <span className="text-sm font-semibold tabular-nums">{xp.toLocaleString()}</span>
+                <span className="text-xs text-muted-foreground">XP</span>
+              </GlassCard>
+
+              {streak >= 7 && (
+                <Badge variant="warning" size="md" className="gap-1">
+                  <Sparkles className="size-3" /> On Fire
+                </Badge>
+              )}
+            </div>
+          </motion.div>
+
+          {/* ── Quick Stats Row ─────────────────────────── */}
+          <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <GlassCard className="p-4">
+              <Stat label="Study hours" value="23.5" accent icon={<BarChart3 className="size-3.5" />} />
+            </GlassCard>
+            <GlassCard className="p-4">
+              <Stat label="Topics done" value="18" delta="+3" icon={<BookOpen className="size-3.5" />} />
+            </GlassCard>
+            <GlassCard className="p-4">
+              <Stat label="Accuracy" value="83%" icon={<FileText className="size-3.5" />} />
+            </GlassCard>
+            <GlassCard className="p-4">
+              <Stat label="Doubts asked" value="25" icon={<HelpCircle className="size-3.5" />} />
+            </GlassCard>
+          </motion.div>
+
+          {/* ── Canvas with Widget Nodes ────────────────── */}
+          <motion.div variants={itemVariants}>
+            <SectionTitle title="Dashboard" subtitle="Your personalized learning overview" icon={<Sparkles className="size-5" />} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+              {widgets.map((w) => (
+                <Node
+                  key={w.id}
+                  widget={w}
+                  data={widgetDataMap[w.id]}
+                  onNavigate={setTab}
+                />
+              ))}
+            </div>
+          </motion.div>
+
+          {/* ── Quick-launch rail ───────────────────────── */}
+          <motion.div variants={itemVariants}>
+            <SectionTitle title="Quick Launch" subtitle="Jump to any section" />
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mt-4">
+              {QUICK_LAUNCH.map((q) => (
+                <button
+                  key={q.tab}
+                  type="button"
+                  onClick={() => setTab(q.tab)}
+                  className={cn(
+                    'delta-focusable flex flex-col items-center gap-2 p-4 rounded-2xl',
+                    'transition-all duration-200 hover:-translate-y-0.5',
+                  )}
+                  style={{ backgroundColor: tint(q.color, 0.13) }}
+                >
+                  <span style={{ color: q.color }}>{q.icon}</span>
+                  <span className="text-xs font-medium text-foreground">{q.label}</span>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}

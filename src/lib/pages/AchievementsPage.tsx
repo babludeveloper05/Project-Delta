@@ -1,0 +1,142 @@
+'use client';
+
+import { motion } from 'framer-motion';
+import { Award, Lock } from 'lucide-react';
+import { ACHIEVEMENTS, fmtDate } from '@/lib/data/seed';
+import { cn, tint } from '@/lib/delta-utils';
+import {
+  GlassCard,
+  SectionTitle,
+  Badge,
+  ProgressBar,
+} from '@/lib/delta-ui';
+
+/* ------------------------------------------------------------------ */
+/*  Constants                                                          */
+/* ------------------------------------------------------------------ */
+
+const containerVariants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.05 } },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
+};
+
+const RARITY_VARIANT: Record<string, 'default' | 'primary' | 'warning' | 'danger'> = {
+  common: 'default',
+  rare: 'primary',
+  epic: 'warning',
+  legendary: 'danger',
+};
+
+/* ------------------------------------------------------------------ */
+/*  AchievementsPage                                                   */
+/* ------------------------------------------------------------------ */
+
+export function AchievementsPage() {
+  const unlocked = ACHIEVEMENTS.filter((a) => a.unlocked);
+  const locked = ACHIEVEMENTS.filter((a) => !a.unlocked);
+
+  return (
+    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+      <motion.div
+        variants={containerVariants}
+        initial="hidden"
+        animate="show"
+        className="space-y-8"
+      >
+        {/* ── Page header ────────────────────────── */}
+        <motion.div variants={itemVariants}>
+          <SectionTitle
+            title="Achievements"
+            subtitle={`${unlocked.length} of ${ACHIEVEMENTS.length} unlocked`}
+            icon={<Award className="size-5" />}
+          />
+        </motion.div>
+
+        {/* ── Unlocked ───────────────────────────── */}
+        {unlocked.length > 0 && (
+          <motion.div variants={itemVariants} className="space-y-4">
+            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider">
+              Unlocked
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {unlocked.map((a) => (
+                <GlassCard key={a.id} hover className="p-4 text-center space-y-3">
+                  {/* Icon with colored background */}
+                  <div
+                    className="mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl"
+                    style={{ backgroundColor: tint(a.color, 0.15) }}
+                  >
+                    {a.icon}
+                  </div>
+
+                  <div>
+                    <h4 className="text-sm font-semibold text-foreground">{a.title}</h4>
+                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                      {a.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-center gap-2">
+                    <Badge variant={RARITY_VARIANT[a.rarity] ?? 'default'} size="sm">
+                      {a.rarity}
+                    </Badge>
+                    {a.unlockedAt && (
+                      <span className="text-[0.6rem] text-muted-foreground">
+                        {fmtDate(a.unlockedAt)}
+                      </span>
+                    )}
+                  </div>
+                </GlassCard>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {/* ── Locked ─────────────────────────────── */}
+        {locked.length > 0 && (
+          <motion.div variants={itemVariants} className="space-y-4">
+            <h3 className="text-sm font-semibold text-foreground uppercase tracking-wider flex items-center gap-2">
+              <Lock className="size-3.5" /> Locked
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {locked.map((a) => (
+                <GlassCard key={a.id} className="p-4 text-center space-y-3 opacity-60">
+                  {/* Muted icon */}
+                  <div className="mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl bg-white/[0.03]">
+                    {a.icon}
+                  </div>
+
+                  <div>
+                    <h4 className="text-sm font-semibold text-foreground/70">{a.title}</h4>
+                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
+                      {a.description}
+                    </p>
+                  </div>
+
+                  {/* Progress bar (if applicable) */}
+                  {a.progress !== undefined && a.progress > 0 && (
+                    <div className="space-y-1">
+                      <ProgressBar value={a.progress} height={3} />
+                      <span className="text-[0.6rem] text-muted-foreground">
+                        {Math.round(a.progress * 100)}%
+                      </span>
+                    </div>
+                  )}
+
+                  <Badge variant="outline" size="sm" className="gap-1">
+                    <Lock className="size-2.5" /> {a.rarity}
+                  </Badge>
+                </GlassCard>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </motion.div>
+    </div>
+  );
+}

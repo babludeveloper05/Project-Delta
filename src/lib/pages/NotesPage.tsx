@@ -1,0 +1,348 @@
+'use client';
+
+import { useState, useCallback, useMemo } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Plus,
+  Pin,
+  PinOff,
+  Trash2,
+  Search,
+  StickyNote,
+  FileText,
+} from 'lucide-react';
+import { useDelta, type Note } from '@/lib/store/delta';
+import { cn, uid } from '@/lib/delta-utils';
+import {
+  GlassCard,
+  SectionTitle,
+  GhostButton,
+  PrimaryButton,
+  Badge,
+  EmptyState,
+  IconButton,
+} from '@/lib/delta-ui';
+import { renderMarkdown } from '@/lib/markdown';
+import { fmtRelative } from '@/lib/data/seed';
+
+/* ------------------------------------------------------------------ */
+/*  Constants                                                          */
+/* ------------------------------------------------------------------ */
+
+const TAG_CHIPS = ['All', 'Physics', 'Chemistry', 'Math', 'General'];
+
+const containerVariants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.06 } },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 12 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
+};
+
+/* ------------------------------------------------------------------ */
+/*  NoteEditor — separate component keyed on activeNoteId              */
+/*  so it resets local state when the active note changes              */
+/* ------------------------------------------------------------------ */
+
+function NoteEditor({ note }: { note: Note }) {
+  const { upsertNote, deleteNote } = useDelta();
+
+  const [title, setTitle] = useState(note.title);
+  const [body, setBody] = useState(note.body);
+  const [tag, setTag] = useState(note.tag);
+  const wordCount = body.trim().split(/\s+/).filter(Boolean).length;
+
+  const commitEdit = useCallback(
+    (patch: Partial<Note>) => {
+      upsertNote({
+        ...note,
+        title: patch.title ?? title,
+        body: patch.body ?? body,
+        tag: patch.tag ?? tag,
+        updatedAt: Date.now(),
+        ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+      });
+    },
+    [note, title, body, tag, upsertNote],
+  );
+
+  return (
+    <>
+      <GlassCard className="p-4 space-y-3">
+        {/* Title */}
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            commitEdit({ title: e.target.value });
+          }}
+          className="delta-focusable w-full bg-transparent text-lg font-semibold text-foreground outline-none placeholder:text-muted-foreground"
+          placeholder="Note title..."
+        />
+
+        {/* Tag selector + actions */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {TAG_CHIPS.filter((t) => t !== 'All').map((t) => (
+            <GhostButton
+              key={t}
+              active={tag === t}
+              onClick={() => {
+                setTag(t);
+                commitEdit({ tag: t });
+              }}
+              className="text-xs"
+            >
+              {t}
+            </GhostButton>
+          ))}
+          <div className="flex-1" />
+          <span className="text-[0.65rem] text-muted-foreground tabular-nums">
+            {wordCount} words
+          </span>
+          <IconButton
+            label={note.pinned ? 'Unpin' : 'Pin'}
+            size={7}
+            onClick={() => commitEdit({ pinned: !note.pinned })}
+          >
+            {note.pinned ? (
+              <PinOff className="size-3.5" />
+            ) : (
+              <Pin className="size-3.5" />
+            )}
+          </IconButton>
+          <IconButton
+            label="Delete note"
+            size={7}
+            onClick={() => deleteNote(note.id)}
+          >
+            <Trash2 className="size-3.5" />
+          </IconButton>
+        </div>
+
+        {/* Markdown textarea */}
+        <textarea
+          value={body}
+          onChange={(e) => {
+            setBody(e.target.value);
+            commitEdit({ body: e.target.value });
+          }}
+          placeholder="Write in markdown..."
+          rows={14}
+          className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2 text-sm text-foreground font-mono placeholder:text-muted-foreground resize-y outline-none focus:border-primary/50"
+        />
+      </GlassCard>
+
+      {/* Live preview */}
+      <GlassCard className="p-4 flex-1 overflow-y-auto scroll-thin">
+        <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mb-3">
+          Preview
+        </p>
+        <div
+          className="delta-prose"
+          dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }}
+        />
+      </GlassCard>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Note list item                                                     */
+/* ------------------------------------------------------------------ */
+
+function NoteListItem({
+  note,
+  active,
+  onClick,
+}: {
+  note: Note;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'delta-focusable w-full text-left p-3 rounded-xl transition-colors',
+        active ? 'glass-strong' : 'hover:bg-white/5',
+      )}
+    >
+      <div className="flex items-center gap-2">
+        {note.pinned && <Pin className="size-2.5 text-primary shrink-0" />}
+        <p className="text-sm font-medium text-foreground truncate">{note.title}</p>
+      </div>
+      <div className="flex items-center gap-2 mt-1">
+        <Badge variant="default" size="sm">{note.tag}</Badge>
+        <span className="text-[0.65rem] text-muted-foreground">{fmtRelative(note.updatedAt)}</span>
+      </div>
+    </button>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  NotesPage                                                          */
+/* ------------------------------------------------------------------ */
+
+export function NotesPage() {
+  const store = useDelta();
+  const { notes, activeNoteId, setActiveNote, upsertNote, deleteNote } = store;
+
+  const [tagFilter, setTagFilter] = useState('All');
+  const [search, setSearch] = useState('');
+
+  const activeNote = notes.find((n) => n.id === activeNoteId) ?? null;
+
+  // Filtered notes
+  const filteredNotes = useMemo(() => {
+    let list = notes;
+    if (tagFilter !== 'All') list = list.filter((n) => n.tag === tagFilter);
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(
+        (n) => n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q),
+      );
+    }
+    // Pinned first
+    return [...list].sort((a, b) => (a.pinned === b.pinned ? 0 : a.pinned ? -1 : 1));
+  }, [notes, tagFilter, search]);
+
+  // Pinned / all split
+  const pinnedNotes = filteredNotes.filter((n) => n.pinned);
+  const otherNotes = filteredNotes.filter((n) => !n.pinned);
+
+  // Create new note
+  const handleCreate = useCallback(() => {
+    const id = uid('n');
+    upsertNote({
+      id,
+      title: 'Untitled note',
+      body: '',
+      tag: 'General',
+      updatedAt: Date.now(),
+      pinned: false,
+    });
+    setActiveNote(id);
+  }, [upsertNote, setActiveNote]);
+
+  return (
+    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+      <motion.div
+        variants={containerVariants}
+        initial="hidden"
+        animate="show"
+        className="space-y-4"
+      >
+        {/* ── Page header ────────────────────────── */}
+        <motion.div variants={itemVariants}>
+          <SectionTitle
+            title="Notes"
+            subtitle="Your markdown notebook"
+            icon={<StickyNote className="size-5" />}
+            right={
+              <PrimaryButton className="gap-2" onClick={handleCreate}>
+                <Plus className="size-4" /> New note
+              </PrimaryButton>
+            }
+          />
+        </motion.div>
+
+        {/* ── Three-pane layout ──────────────────── */}
+        <motion.div variants={itemVariants} className="flex gap-4 h-[calc(100vh-12rem)]">
+          {/* ── Sidebar: note list ──────────────── */}
+          <div className="hidden md:flex w-64 shrink-0 flex-col gap-3 overflow-hidden sticky top-0">
+            {/* Tag filter */}
+            <div className="flex flex-wrap gap-1.5">
+              {TAG_CHIPS.map((t) => (
+                <GhostButton
+                  key={t}
+                  active={tagFilter === t}
+                  onClick={() => setTagFilter(t)}
+                  className="text-xs"
+                >
+                  {t}
+                </GhostButton>
+              ))}
+            </div>
+
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search notes..."
+                className="delta-focusable w-full bg-white/5 border border-border rounded-xl pl-8 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              />
+            </div>
+
+            {/* Pinned section */}
+            <div className="flex-1 overflow-y-auto scroll-thin space-y-2">
+              {pinnedNotes.length > 0 && (
+                <div>
+                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider px-1 mb-1.5 flex items-center gap-1">
+                    <Pin className="size-2.5" /> Pinned
+                  </p>
+                  {pinnedNotes.map((n) => (
+                    <NoteListItem
+                      key={n.id}
+                      note={n}
+                      active={n.id === activeNoteId}
+                      onClick={() => setActiveNote(n.id)}
+                    />
+                  ))}
+                </div>
+              )}
+              {otherNotes.length > 0 && (
+                <div>
+                  {pinnedNotes.length > 0 && (
+                    <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider px-1 mb-1.5">
+                      All notes
+                    </p>
+                  )}
+                  {otherNotes.map((n) => (
+                    <NoteListItem
+                      key={n.id}
+                      note={n}
+                      active={n.id === activeNoteId}
+                      onClick={() => setActiveNote(n.id)}
+                    />
+                  ))}
+                </div>
+              )}
+              {filteredNotes.length === 0 && (
+                <EmptyState
+                  title="No notes found"
+                  hint="Create a new note or adjust your filters"
+                  icon={<FileText className="size-5" />}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* ── Editor + Preview ────────────────── */}
+          <div className="flex-1 flex flex-col gap-3 min-w-0">
+            {activeNote ? (
+              <NoteEditor key={activeNote.id} note={activeNote} />
+            ) : (
+              <EmptyState
+                title="No note selected"
+                hint="Select a note from the sidebar or create a new one"
+                icon={<StickyNote className="size-5" />}
+                cta={
+                  <PrimaryButton className="gap-2" onClick={handleCreate}>
+                    <Plus className="size-4" /> Create note
+                  </PrimaryButton>
+                }
+              />
+            )}
+          </div>
+        </motion.div>
+      </motion.div>
+    </div>
+  );
+}
