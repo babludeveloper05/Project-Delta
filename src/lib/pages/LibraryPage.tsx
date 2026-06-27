@@ -49,7 +49,7 @@ function VideoCard({ v }: { v: VideoItem }) {
   return (
     <GlassCard
       hover
-      className="overflow-hidden group cursor-pointer flex flex-col"
+      className="delta-lit-edge overflow-hidden group cursor-pointer flex flex-col"
     >
       {/* Thumbnail with gradient + pattern */}
       <div

@@ -347,7 +347,7 @@ export function ProfilePage() {
                 </div>
               </div>
               <div className="text-right">
-                <p className="text-lg font-bold text-foreground tabular-nums">{totalFocusHours}h</p>
+                <p className="text-lg font-bold delta-text-gradient tabular-nums">{totalFocusHours}h</p>
                 <p className="text-[10px] text-muted-foreground uppercase tracking-wider">total focus</p>
               </div>
             </div>
@@ -368,10 +368,11 @@ export function ProfilePage() {
               </div>
             ) : (
               <div className="space-y-1.5 max-h-72 overflow-y-auto scroll-thin pr-1">
-                {recentSessions.map((s) => (
+                {recentSessions.map((s, i) => (
                   <div
                     key={s.id}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.02] hover:bg-white/5 transition-colors"
+                    className="delta-fade-in-up flex items-center gap-3 px-3 py-2 rounded-xl bg-white/[0.02] hover:bg-white/5 transition-colors"
+                    style={{ ['--di' as any]: Math.min(i, 8) }}
                   >
                     <span className="grid place-items-center size-8 rounded-lg bg-primary/10 text-primary shrink-0">
                       <Timer className="size-3.5" />

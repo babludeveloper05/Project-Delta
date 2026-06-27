@@ -64,8 +64,11 @@ function PillTabBar() {
               if (el) btnRefs.current.set(tabId, el);
             }}
             onClick={() => setTab(tabId)}
+            aria-current={isActive ? 'page' : undefined}
             className={cn(
-              'relative z-10 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-200 whitespace-nowrap',
+              'delta-focusable relative z-10 rounded-full px-3.5 py-1.5 text-xs font-medium',
+              'transition-colors duration-200 whitespace-nowrap',
+              'hover:scale-[1.04] active:scale-[0.97]',
               isActive
                 ? 'text-cream-foreground'
                 : 'text-muted-foreground hover:text-foreground',

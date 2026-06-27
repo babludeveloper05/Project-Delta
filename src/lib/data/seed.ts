@@ -660,6 +660,129 @@ export const SUBJECT_DISTRIBUTION = [
 ];
 
 /* ------------------------------------------------------------------ */
+/*  Flashcard decks (Round 7 — multi-deck system)                       */
+/*  Each deck is a self-contained set of cards. The widget tracks        */
+/*  per-deck review progress in the persisted store.                    */
+/* ------------------------------------------------------------------ */
+
+export interface FlashcardDeck {
+  id: string;
+  name: string;
+  subject: string;       // free-form label shown in chip
+  color: string;         // oklch entity identity color
+  description: string;
+  cards: { id: string; front: string; back: string; subject: string; color: string }[];
+}
+
+export const FLASHCARD_DECKS: FlashcardDeck[] = [
+  {
+    id: 'deck-physics',
+    name: 'Physics Core',
+    subject: 'Physics',
+    color: 'oklch(0.78 0 65)',
+    description: 'Mechanics & rotational motion essentials',
+    cards: [
+      { id: 'fc-p1', front: "State Newton's second law of motion.", back: 'F = ma — the net force on an object equals its mass times its acceleration.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-p2', front: 'Moment of inertia of a solid cylinder about its central axis?', back: 'I = ½mr²', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-p3', front: 'Condition for rolling without slipping?', back: 'v = rω  (linear velocity equals angular velocity times radius). Friction is static, not kinetic.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-p4', front: 'Acceleration of a solid cylinder rolling down an incline of angle θ?', back: 'a = (2/3) g sin θ  (for solid cylinder; uses I = ½mr²).', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-p5', front: 'Conservation of angular momentum condition?', back: 'When net external torque = 0, then L = Iω is conserved.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-p6', front: 'Kepler\u2019s third law (orbital period vs. radius)?', back: 'T² ∝ r³  — the square of the orbital period is proportional to the cube of the semi-major axis.', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+    ],
+  },
+  {
+    id: 'deck-chemistry',
+    name: 'Chemistry Essentials',
+    subject: 'Chemistry',
+    color: 'oklch(0.72 0 160)',
+    description: 'Stoichiometry, moles, and organic reactions',
+    cards: [
+      { id: 'fc-c1', front: 'Define a limiting reagent.', back: 'The reactant completely consumed first in a chemical reaction, limiting the amount of product formed.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+      { id: 'fc-c2', front: 'Fastest way to identify the limiting reagent?', back: 'Divide moles of each reactant by its stoichiometric coefficient. The smallest value is the limiter.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+      { id: 'fc-c3', front: 'Aldol condensation product?', back: 'A β-hydroxy aldehyde (or ketone) that dehydrates to an α,β-unsaturated carbonyl.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+      { id: 'fc-c4', front: 'Cannizzaro reaction conditions?', back: 'Aldehyde without an α-H + conc. base → disproportionation into an alcohol + carboxylate.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+      { id: 'fc-c5', front: 'Molarity vs. molality — which is temperature dependent?', back: 'Molarity (mol/L) depends on volume and thus temperature. Molality (mol/kg) does not.', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+    ],
+  },
+  {
+    id: 'deck-math',
+    name: 'Math Formula Sprint',
+    subject: 'Math',
+    color: 'oklch(0.8 0 300)',
+    description: 'Bayes, calculus, and coordinate geometry',
+    cards: [
+      { id: 'fc-m1', front: "State Bayes\u2019 theorem.", back: 'P(A|B) = [P(B|A) · P(A)] / P(B)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+      { id: 'fc-m2', front: 'Derivative of sin(x)?', back: 'd/dx sin(x) = cos(x)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+      { id: 'fc-m3', front: 'Integration by parts formula?', back: '∫u dv = uv − ∫v du', subject: 'Math', color: 'oklch(0.8 0 300)' },
+      { id: 'fc-m4', front: 'Distance between (x₁,y₁) and (x₂,y₂)?', back: 'd = √((x₂−x₁)² + (y₂−y₁)²)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+      { id: 'fc-m5', front: 'Slope of line through (x₁,y₁) and (x₂,y₂)?', back: 'm = (y₂−y₁) / (x₂−x₁)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+      { id: 'fc-m6', front: 'Quadratic formula?', back: 'x = [−b ± √(b²−4ac)] / (2a)', subject: 'Math', color: 'oklch(0.8 0 300)' },
+    ],
+  },
+  {
+    id: 'deck-mixed',
+    name: 'Mixed Review',
+    subject: 'All',
+    color: 'oklch(0.75 0 0)',
+    description: 'A blend of Physics, Chemistry & Math',
+    cards: [
+      { id: 'fc-x1', front: 'What is the SI unit of force?', back: 'The newton (N). 1 N = 1 kg·m/s².', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-x2', front: 'Number of moles in m grams of a substance with molar mass M?', back: 'n = m / M', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+      { id: 'fc-x3', front: 'Sum of angles in a triangle?', back: '180°', subject: 'Math', color: 'oklch(0.8 0 300)' },
+      { id: 'fc-x4', front: 'Define specific heat capacity.', back: 'The heat required to raise the temperature of 1 kg of a substance by 1 K. Units: J/(kg·K).', subject: 'Physics', color: 'oklch(0.78 0 65)' },
+      { id: 'fc-x5', front: 'What is an electrophile?', back: 'A species that accepts an electron pair in a chemical reaction (Lewis acid).', subject: 'Chemistry', color: 'oklch(0.72 0 160)' },
+    ],
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/*  Subject mastery radar (Round 7 — new widget)                       */
+/*  Proficiency scores 0..1 per (subject, dimension).                   */
+/* ------------------------------------------------------------------ */
+
+export interface MasterySlice {
+  subject: string;
+  color: string;          // oklch entity identity color
+  scores: { dimension: string; value: number }[];
+}
+
+export const SUBJECT_MASTERY: MasterySlice[] = [
+  {
+    subject: 'Physics',
+    color: 'oklch(0.78 0 65)',
+    scores: [
+      { dimension: 'Theory', value: 0.85 },
+      { dimension: 'Problem Solving', value: 0.72 },
+      { dimension: 'Speed', value: 0.64 },
+      { dimension: 'Accuracy', value: 0.78 },
+      { dimension: 'Application', value: 0.69 },
+    ],
+  },
+  {
+    subject: 'Chemistry',
+    color: 'oklch(0.72 0 160)',
+    scores: [
+      { dimension: 'Theory', value: 0.78 },
+      { dimension: 'Problem Solving', value: 0.65 },
+      { dimension: 'Speed', value: 0.71 },
+      { dimension: 'Accuracy', value: 0.82 },
+      { dimension: 'Application', value: 0.58 },
+    ],
+  },
+  {
+    subject: 'Math',
+    color: 'oklch(0.8 0 300)',
+    scores: [
+      { dimension: 'Theory', value: 0.74 },
+      { dimension: 'Problem Solving', value: 0.88 },
+      { dimension: 'Speed', value: 0.79 },
+      { dimension: 'Accuracy', value: 0.66 },
+      { dimension: 'Application', value: 0.81 },
+    ],
+  },
+];
+
+/* ------------------------------------------------------------------ */
 /*  Recent activity feed                                               */
 /* ------------------------------------------------------------------ */
 

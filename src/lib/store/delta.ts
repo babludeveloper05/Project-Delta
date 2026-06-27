@@ -2,6 +2,72 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { uid } from '@/lib/delta-utils';
 
+/**
+ * Round 7 — onboarding → personalized seed.
+ * When a user finishes onboarding, a few exam-specific starter goals and a
+ * starter note are appended to the store. This makes the first-run feel
+ * personalized: a JEE Main aspirant sees Main-specific goals, a NEET
+ * aspirant sees Biology goals, etc. The seeds are intentionally short and
+ * actionable — they are starting points, not full study plans.
+ */
+const EXAM_ONBOARDING_SEED: Record<string, { goals: string[]; note: { title: string; body: string } }> = {
+  'JEE Main 2026': {
+    goals: [
+      'Complete NCERT Physics Class 11 chapters',
+      'Solve 50 previous-year JEE Main problems',
+      'Memorize key Physics formula sheet',
+      'Revise Chemistry reaction map weekly',
+    ],
+    note: {
+      title: 'JEE Main — Starter Plan',
+      body: '# JEE Main 2026 — Starter Plan\n\n## Priority areas\n- **Physics**: Mechanics, Rotational Motion, Thermodynamics\n- **Chemistry**: Physical chemistry formulas, Organic reaction map\n- **Math**: Calculus, Coordinate Geometry, Probability\n\n## Daily rhythm\n- 2h focused study per subject\n- 30min flashcard review\n- 1 mock problem set\n\n## Weekly\n- 1 full mock test (Sunday morning)\n- Review mistakes on Monday',
+    },
+  },
+  'JEE Advanced 2026': {
+    goals: [
+      'Master Rotational Dynamics (Advanced level)',
+      'Solve 30 previous-year JEE Advanced problems',
+      'Build organic reaction mechanism map',
+      'Practice multi-concept Math problems daily',
+    ],
+    note: {
+      title: 'JEE Advanced — Starter Plan',
+      body: '# JEE Advanced 2026 — Starter Plan\n\n## Priority areas\n- **Physics**: Rotational dynamics, EM induction, Modern Physics\n- **Chemistry**: Organic mechanisms, Coordination compounds\n- **Math**: Calculus (definite integrals), Probability, 3D geometry\n\n## Daily rhythm\n- 3h deep-work blocks (1 per subject)\n- 45min Advanced-level problem solving\n- 15min flashcard review\n\n## Weekly\n- 1 full Advanced mock (Sunday)\n- Error log review (Saturday)',
+    },
+  },
+  'NEET 2026': {
+    goals: [
+      'Read NCERT Biology line-by-line (Class 11 + 12)',
+      'Practice 100 Biology MCQs per week',
+      'Master Genetics & Evolution diagrams',
+      'Revise Physics formulas daily',
+    ],
+    note: {
+      title: 'NEET 2026 — Starter Plan',
+      body: '# NEET 2026 — Starter Plan\n\n## Priority areas\n- **Biology** (50% weight): NCERT line-by-line, diagrams, terminology\n- **Physics**: Formulas, numerical practice\n- **Chemistry**: Organic reactions, periodic trends\n\n## Daily rhythm\n- 3h Biology (NCERT + MCQs)\n- 1.5h Physics numericals\n- 1.5h Chemistry\n\n## Weekly\n- 1 full NEET mock (Sunday)\n- Biology diagram revision (Wednesday)',
+    },
+  },
+  'CBSE Class 12 2026': {
+    goals: [
+      'Complete NCERT exercises for all subjects',
+      'Prepare board-style long-answer notes',
+      'Revise sample papers (last 5 years)',
+      'Practice diagram-based questions',
+    ],
+    note: {
+      title: 'CBSE Class 12 — Starter Plan',
+      body: '# CBSE Class 12 2026 — Starter Plan\n\n## Priority areas\n- **Physics**: Derivations + numerical practice\n- **Chemistry**: NCERT intext + named reactions\n- **Math**: NCERT exemplar + previous-year papers\n\n## Daily rhythm\n- 2h per subject (NCERT + notes)\n- 30min sample-paper practice\n\n## Weekly\n- 1 full mock (Saturday)\n- Note revision (Sunday morning)',
+    },
+  },
+  default: {
+    goals: ['Set up your weekly study goals', 'Complete your first focus session', 'Try the AI doubt solver'],
+    note: {
+      title: 'Welcome — Starter Plan',
+      body: '# Welcome to Project Delta\n\n## Quick start\n- Use the **Study Timer** on the dashboard for focused sessions\n- Ask the **AI tutor** any subject question\n- Track your **weekly goals** and review **flashcards**\n\n## Tips\n- Consistency beats intensity. 25min daily > 5h once a week.\n- Spaced repetition: review flashcards before they\'re due.\n- Don\'t be afraid to ask "dumb" doubts — that\'s how you learn.',
+    },
+  },
+};
+
 export type TabId =
   | 'home' | 'syllabus' | 'library' | 'live' | 'notes' | 'doubts'
   | 'tests' | 'analytics' | 'leaderboard' | 'achievements' | 'profile' | 'settings';
@@ -10,7 +76,7 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 
 export interface DashboardWidget {
   id: string;
-  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart' | 'goalTracker' | 'flashcardReview' | 'weeklySchedule';
+  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart' | 'goalTracker' | 'flashcardReview' | 'weeklySchedule' | 'subjectMastery';
   title: string;
   x: number; y: number; w: number; h: number; z: number;
 }
@@ -23,6 +89,14 @@ export interface QuizAttempt { quizId: string; score: number; total: number; tak
 export interface StudySession { id: string; preset: string; minutes: number; completedAt: number; }
 export interface Goal { id: string; label: string; done: boolean; }
 export interface FlashcardProgress { reviewedCardIds: string[]; got: number; missed: number; lastReviewedAt: number | null; }
+/**
+ * Per-deck flashcard progress, keyed by deck id. Round 7 promoted the
+ * single-deck `flashcardProgress` field to a record so each deck (Physics,
+ * Chemistry, Math, Mixed) tracks its own got/missed/reviewed-card-ids.
+ * The persist migrate() (v1 → v2) moves any prior single-deck data into
+ * the `deck-mixed` slot for continuity.
+ */
+export type FlashcardDeckProgress = Record<string, FlashcardProgress>;
 
 export const TAB_ORDER: TabId[] = ['home','syllabus','library','live','notes','doubts','tests','analytics','leaderboard','achievements','profile','settings'];
 
@@ -39,7 +113,7 @@ interface DeltaState {
   quizAttempts: QuizAttempt[]; streak: number; xp: number;
   studySessions: StudySession[]; // persisted — completed pomodoro sessions
   goals: Goal[]; // persisted — GoalTracker widget state
-  flashcardProgress: FlashcardProgress; // persisted — FlashcardReview widget state
+  flashcardDeckProgress: FlashcardDeckProgress; // persisted — Round 7 multi-deck progress
   onboarded: boolean; demoMode: boolean;
   setTab: (t: TabId) => void;
   cycleTab: (d: number) => void;
@@ -61,10 +135,12 @@ interface DeltaState {
   toggleGoal: (id: string) => void;
   addGoal: (label: string) => void;
   removeGoal: (id: string) => void;
-  recordFlashcardReview: (cardId: string, got: boolean) => void;
-  resetFlashcardProgress: () => void;
+  recordFlashcardDeckReview: (deckId: string, cardId: string, got: boolean) => void;
+  resetFlashcardDeckProgress: (deckId: string) => void;
+  resetAllFlashcardProgress: () => void;
   addXp: (n: number) => void;
   setOnboarded: (v: boolean) => void;
+  completeOnboarding: () => void;
   setDemoMode: (v: boolean) => void;
   resetAllData: () => void;
 }
@@ -91,7 +167,8 @@ export const useDelta = create<DeltaState>()(
     { id:'w9', type:'focusChart', title:'Focus Chart', x:972, y:520, w:456, h:168, z:1 },
     { id:'w10', type:'goalTracker', title:'Weekly Goals', x:24, y:520, w:456, h:280, z:1 },
     { id:'w11', type:'flashcardReview', title:'Flashcards', x:588, y:520, w:540, h:280, z:1 },
-    { id:'w12', type:'weeklySchedule', title:'This Week', x:1164, y:520, w:264, h:280, z:1 }
+    { id:'w12', type:'weeklySchedule', title:'This Week', x:1164, y:520, w:264, h:280, z:1 },
+    { id:'w13', type:'subjectMastery', title:'Mastery', x:24, y:824, w:540, h:300, z:1 }
   ],
   doubtThreads: [
     { id:'d-seed-1', title:'Why does a rolling cylinder accelerate differently from a sliding block?', subject:'Physics', createdAt: Date.now()-1000*60*60*26, messages: [
@@ -125,7 +202,7 @@ export const useDelta = create<DeltaState>()(
     { id: 'g3', label: 'Complete Organic Chemistry mock', done: true },
     { id: 'g4', label: 'Revise Bayes theorem', done: false },
   ],
-  flashcardProgress: { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null },
+  flashcardDeckProgress: {},
   streak: 47, xp: 12840, onboarded: true, demoMode: false,
 
   setTab: (t) => { const s=get(); if(s.activeTab===t) return; const c=TAB_ORDER.indexOf(s.activeTab), n=TAB_ORDER.indexOf(t); set({activeTab:t,direction:n>c?1:-1}); },
@@ -162,21 +239,61 @@ export const useDelta = create<DeltaState>()(
   removeGoal: (id) => set((s) => ({
     goals: s.goals.filter((g) => g.id !== id),
   })),
-  recordFlashcardReview: (cardId, got) => set((s) => ({
-    flashcardProgress: {
-      reviewedCardIds: s.flashcardProgress.reviewedCardIds.includes(cardId)
-        ? s.flashcardProgress.reviewedCardIds
-        : [...s.flashcardProgress.reviewedCardIds, cardId],
-      got: s.flashcardProgress.got + (got ? 1 : 0),
-      missed: s.flashcardProgress.missed + (got ? 0 : 1),
-      lastReviewedAt: Date.now(),
+  recordFlashcardDeckReview: (deckId, cardId, got) => set((s) => {
+    const prev = s.flashcardDeckProgress[deckId] ?? { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null };
+    const reviewedCardIds = prev.reviewedCardIds.includes(cardId)
+      ? prev.reviewedCardIds
+      : [...prev.reviewedCardIds, cardId];
+    return {
+      flashcardDeckProgress: {
+        ...s.flashcardDeckProgress,
+        [deckId]: {
+          reviewedCardIds,
+          got: prev.got + (got ? 1 : 0),
+          missed: prev.missed + (got ? 0 : 1),
+          lastReviewedAt: Date.now(),
+        },
+      },
+    };
+  }),
+  resetFlashcardDeckProgress: (deckId) => set((s) => ({
+    flashcardDeckProgress: {
+      ...s.flashcardDeckProgress,
+      [deckId]: { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null },
     },
   })),
-  resetFlashcardProgress: () => set({
-    flashcardProgress: { reviewedCardIds: [], got: 0, missed: 0, lastReviewedAt: null },
-  }),
+  resetAllFlashcardProgress: () => set({ flashcardDeckProgress: {} }),
   addXp: (n) => set((s)=>({xp:s.xp+n})),
   setOnboarded: (v) => set({onboarded:v}),
+  /**
+   * Round 7 — onboarding → personalized seed sync.
+   * When the user finishes onboarding, append a few exam-specific starter
+   * goals + a starter note based on their `profile.exam`. Idempotent: if
+   * the seeded goal labels already exist, no duplicates are added.
+   */
+  completeOnboarding: () => {
+    const s = get();
+    const exam = s.profile.exam || '';
+    const seeds = EXAM_ONBOARDING_SEED[exam] ?? EXAM_ONBOARDING_SEED.default;
+    const existingLabels = new Set(s.goals.map((g) => g.label));
+    const newGoals = seeds.goals
+      .filter((label) => !existingLabels.has(label))
+      .map((label) => ({ id: uid('g'), label, done: false }));
+    const hasStarterNote = s.notes.some((n) => n.tag === 'Starter' && n.title === seeds.note.title);
+    const newNote = hasStarterNote ? null : {
+      id: uid('n'),
+      title: seeds.note.title,
+      tag: 'Starter',
+      pinned: false,
+      updatedAt: Date.now(),
+      body: seeds.note.body,
+    };
+    set({
+      onboarded: true,
+      goals: [...s.goals, ...newGoals],
+      notes: newNote ? [newNote, ...s.notes] : s.notes,
+    });
+  },
   setDemoMode: (v) => set({demoMode:v}),
   resetAllData: () => {
     // Wipes persisted localStorage and forces a re-load from seed.
@@ -188,12 +305,33 @@ export const useDelta = create<DeltaState>()(
     }),
     {
       name: 'delta-store-v1',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => (typeof window !== 'undefined' ? window.localStorage : {
         getItem: () => null,
         setItem: () => undefined,
         removeItem: () => undefined,
       } as Storage)),
+      // v1 → v2: promote legacy single-deck `flashcardProgress` into the
+      // new per-deck `flashcardDeckProgress` record. The legacy data is
+      // parked under the 'deck-mixed' deck id so prior review counts are
+      // preserved (rather than silently dropped). After migration the
+      // legacy field is left in memory for one render cycle (harmless —
+      // no widget reads it after Round 7) and the new field takes over.
+      migrate: (persisted: any, version: number) => {
+        if (version < 2 && persisted) {
+          const legacy = persisted.flashcardProgress;
+          if (legacy && (legacy.got > 0 || legacy.missed > 0 || legacy.reviewedCardIds?.length > 0)) {
+            return {
+              ...persisted,
+              flashcardDeckProgress: {
+                ...(persisted.flashcardDeckProgress ?? {}),
+                'deck-mixed': legacy,
+              },
+            };
+          }
+        }
+        return persisted;
+      },
       // Skip transient UI state — only persist user data.
       partialize: (s) => ({
         profile: s.profile,
@@ -203,7 +341,7 @@ export const useDelta = create<DeltaState>()(
         quizAttempts: s.quizAttempts,
         studySessions: s.studySessions,
         goals: s.goals,
-        flashcardProgress: s.flashcardProgress,
+        flashcardDeckProgress: s.flashcardDeckProgress,
         streak: s.streak,
         xp: s.xp,
         onboarded: s.onboarded,

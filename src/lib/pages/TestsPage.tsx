@@ -411,7 +411,7 @@ export function TestsPage() {
                   <Target className="size-4" />
                 </span>
                 <div>
-                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{accuracyPct}%</p>
+                  <p className="text-lg font-bold delta-text-gradient tabular-nums leading-none">{accuracyPct}%</p>
                   <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Accuracy</p>
                 </div>
               </GlassCard>

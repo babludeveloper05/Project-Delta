@@ -13,9 +13,17 @@ interface Flashcard {
   color: string;
 }
 
+interface FlashcardDeckMeta {
+  id: string;
+  name: string;
+  subject: string;
+  color: string;
+  description: string;
+}
+
 interface FlashcardReviewData {
-  cards: Flashcard[];
-  dueCount: number;
+  decks: FlashcardDeckMeta[];
+  cardsByDeck: Record<string, Flashcard[]>;
 }
 
 interface FlashcardReviewWidgetProps {
@@ -24,25 +32,30 @@ interface FlashcardReviewWidgetProps {
 }
 
 /**
- * FlashcardReview — a compact flashcard review widget with a 3D flip
- * animation. Click the card to reveal the answer, then mark "got it"
- * or "review again" to advance.
+ * FlashcardReview — a compact flashcard review widget with 3D flip
+ * animation and multi-deck selection.
  *
- * Review progress persists to the delta store (Round 5 promotion),
- * so the got/missed counters survive page reloads. The current card
- * index resets per session (intentional — you review the deck fresh
- * each time). Uses the `renderer` behavior only.
+ * Round 7 promotion: previously a single static deck of 4 cards, the
+ * widget now exposes 4 subject-specific decks (Physics, Chemistry, Math,
+ * Mixed). Per-deck got/missed counters persist in the delta store
+ * (`flashcardDeckProgress[deckId]`). Session-level progress stays local
+ * (intentional — you review the deck fresh each time). Uses the
+ * `renderer` behavior only.
  */
 export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
-  const cards = data.cards ?? [];
+  const decks = data?.decks ?? [];
+  const cardsByDeck = data?.cardsByDeck ?? {};
+
+  const [activeDeckId, setActiveDeckId] = useState<string>(decks[0]?.id ?? '');
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [sessionReviewed, setSessionReviewed] = useState<{ got: number; missed: number }>({ got: 0, missed: 0 });
-  const recordFlashcardReview = useDelta((s) => s.recordFlashcardReview);
-  const storedGot = useDelta((s) => s.flashcardProgress.got);
-  const storedMissed = useDelta((s) => s.flashcardProgress.missed);
 
-  if (cards.length === 0) {
+  const recordFlashcardDeckReview = useDelta((s) => s.recordFlashcardDeckReview);
+  const flashcardDeckProgress = useDelta((s) => s.flashcardDeckProgress);
+
+  // Empty state — no decks at all
+  if (decks.length === 0) {
     return (
       <div className="flex flex-col gap-3 p-4 h-full">
         <div className="flex items-center gap-2">
@@ -50,30 +63,39 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
           <span className="text-sm font-semibold text-foreground">Flashcards</span>
         </div>
         <div className="flex-1 grid place-items-center">
-          <p className="text-xs text-muted-foreground">No cards due for review</p>
+          <p className="text-xs text-muted-foreground">No decks available</p>
         </div>
       </div>
     );
   }
 
-  const card = cards[idx];
-  const isLast = idx === cards.length - 1;
+  const cards = cardsByDeck[activeDeckId] ?? [];
+  const deckProgress = flashcardDeckProgress[activeDeckId] ?? { got: 0, missed: 0, reviewedCardIds: [], lastReviewedAt: null };
+
+  function switchDeck(deckId: string) {
+    if (deckId === activeDeckId) return;
+    setActiveDeckId(deckId);
+    setIdx(0);
+    setFlipped(false);
+    setSessionReviewed({ got: 0, missed: 0 });
+  }
 
   function nextCard() {
     setFlipped(false);
-    // Small delay so the flip-back animation plays before advancing
     setTimeout(() => {
       setIdx((i) => Math.min(i + 1, cards.length - 1));
     }, 150);
   }
 
   function markResult(got: boolean) {
+    const card = cards[idx];
+    if (!card) return;
     setSessionReviewed((r) => ({
       got: r.got + (got ? 1 : 0),
       missed: r.missed + (got ? 0 : 1),
     }));
-    recordFlashcardReview(card.id, got);
-    if (!isLast) {
+    recordFlashcardDeckReview(activeDeckId, card.id, got);
+    if (idx < cards.length - 1) {
       nextCard();
     }
   }
@@ -84,24 +106,80 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
     setSessionReviewed({ got: 0, missed: 0 });
   }
 
-  const allDone = idx === cards.length - 1 && (sessionReviewed.got + sessionReviewed.missed) >= cards.length;
-
-  return (
-    <div className="flex flex-col gap-3 p-4 h-full">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+  if (cards.length === 0) {
+    return (
+      <div className="flex flex-col gap-3 p-4 h-full">
         <div className="flex items-center gap-2">
           <Layers className="size-4 text-primary" />
           <span className="text-sm font-semibold text-foreground">Flashcards</span>
         </div>
-        <span className="text-[0.65rem] text-muted-foreground tabular-nums">
+        <div className="flex-1 grid place-items-center">
+          <p className="text-xs text-muted-foreground">No cards in this deck</p>
+        </div>
+      </div>
+    );
+  }
+
+  const card = cards[idx];
+  const isLast = idx === cards.length - 1;
+  const allDone = isLast && sessionReviewed.got + sessionReviewed.missed >= cards.length;
+
+  return (
+    <div className="flex flex-col gap-3 p-4 h-full">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Layers className="size-4 text-primary shrink-0" />
+          <span className="text-sm font-semibold text-foreground truncate">Flashcards</span>
+        </div>
+        <span className="text-[0.6rem] text-muted-foreground/70 tabular-nums shrink-0" title="All-time review stats for this deck (persisted)">
+          deck: {deckProgress.got}✓ {deckProgress.missed}✗
+        </span>
+      </div>
+
+      {/* Deck selector — chip row, scrolls horizontally if too many */}
+      <div className="flex gap-1.5 overflow-x-auto scroll-thin -mx-1 px-1 pb-1">
+        {decks.map((d) => {
+          const isActive = d.id === activeDeckId;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                switchDeck(d.id);
+              }}
+              aria-pressed={isActive}
+              aria-label={`Switch to ${d.name} deck`}
+              className={cn(
+                'delta-focusable shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.65rem] font-medium transition-all',
+                isActive
+                  ? 'border-transparent text-foreground'
+                  : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/30',
+              )}
+              style={isActive ? { backgroundColor: `color-mix(in oklch, ${d.color} 22%, transparent)` } : undefined}
+            >
+              <span
+                className="size-1.5 rounded-full"
+                style={{ backgroundColor: d.color }}
+                aria-hidden
+              />
+              {d.name}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Progress line — current card index + session stats */}
+      <div className="flex items-center justify-between text-[0.65rem] text-muted-foreground tabular-nums">
+        <span>
           {allDone ? 'Done!' : `${idx + 1}/${cards.length}`}
           {sessionReviewed.got + sessionReviewed.missed > 0 && (
             <span className="ml-1.5 text-primary">· {sessionReviewed.got}✓</span>
           )}
         </span>
-        <span className="text-[0.6rem] text-muted-foreground/60 tabular-nums" title="All-time review stats (persisted)">
-          all-time: {storedGot}✓ {storedMissed}✗
+        <span className="truncate ml-2 text-muted-foreground/60" title={cards[0] ? decks.find((d) => d.id === activeDeckId)?.description ?? '' : ''}>
+          {decks.find((d) => d.id === activeDeckId)?.description}
         </span>
       </div>
 
@@ -175,7 +253,7 @@ export function FlashcardReviewWidget({ data }: FlashcardReviewWidgetProps) {
       {allDone ? (
         <div className="flex items-center justify-center gap-2 flex-wrap">
           <span className="text-xs text-muted-foreground">
-            Reviewed {sessionReviewed.got + sessionReviewed.missed} cards · {sessionReviewed.got} correct
+            Reviewed {sessionReviewed.got + sessionReviewed.missed} · {sessionReviewed.got} correct
           </span>
           <button
             type="button"

@@ -89,7 +89,8 @@ export function SettingsPage() {
     theme, setTheme, profile, setProfile, enabledTabs, setEnabledTabs,
     demoMode, setDemoMode, notes, doubtThreads, quizAttempts, studySessions,
     streak, xp, onboarded,
-    flashcardProgress, resetFlashcardProgress, setOnboarded,
+    setOnboarded,
+    flashcardDeckProgress, resetAllFlashcardProgress,
     resetAllData,
   } = store;
 
@@ -130,14 +131,25 @@ export function SettingsPage() {
     const persisted = {
       profile, enabledTabs, doubtThreads, notes, quizAttempts,
       studySessions, streak, xp, onboarded, demoMode, theme,
-      goals: store.goals, flashcardProgress: store.flashcardProgress,
+      goals: store.goals,
+      flashcardDeckProgress: store.flashcardDeckProgress,
     };
     try {
       return JSON.stringify(persisted).length;
     } catch {
       return 0;
     }
-  }, [profile, enabledTabs, doubtThreads, notes, quizAttempts, studySessions, streak, xp, onboarded, demoMode, theme, store.goals, store.flashcardProgress]);
+  }, [profile, enabledTabs, doubtThreads, notes, quizAttempts, studySessions, streak, xp, onboarded, demoMode, theme, store.goals, store.flashcardDeckProgress]);
+
+  // Aggregate flashcard review counts across all decks (Round 7 multi-deck)
+  const totalFlashcardGot = useMemo(
+    () => Object.values(flashcardDeckProgress).reduce((s, p) => s + (p.got || 0), 0),
+    [flashcardDeckProgress],
+  );
+  const totalFlashcardMissed = useMemo(
+    () => Object.values(flashcardDeckProgress).reduce((s, p) => s + (p.missed || 0), 0),
+    [flashcardDeckProgress],
+  );
 
   // Auto-dismiss the reset confirm dialog after 5s of inactivity.
   useEffect(() => {
@@ -644,7 +656,7 @@ export function SettingsPage() {
               </GhostButton>
             </div>
 
-            {/* Reset flashcard stats */}
+            {/* Reset flashcard stats — Round 7 multi-deck */}
             <div className="flex items-center justify-between gap-3 pt-3 border-t border-border/40">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-foreground flex items-center gap-1.5">
@@ -652,13 +664,13 @@ export function SettingsPage() {
                   Reset flashcard stats
                 </p>
                 <p className="text-[10px] text-muted-foreground">
-                  All-time review count: {flashcardProgress.got}✓ {flashcardProgress.missed}✗ — clears to zero.
+                  All-time review count across all decks: {totalFlashcardGot}✓ {totalFlashcardMissed}✗ — clears to zero.
                 </p>
               </div>
               <GhostButton
-                onClick={() => resetFlashcardProgress()}
+                onClick={() => resetAllFlashcardProgress()}
                 className="text-xs gap-1 text-red-400 hover:text-red-300 shrink-0"
-                disabled={flashcardProgress.got === 0 && flashcardProgress.missed === 0}
+                disabled={totalFlashcardGot === 0 && totalFlashcardMissed === 0}
               >
                 <RotateCcw className="size-3" /> Reset
               </GhostButton>

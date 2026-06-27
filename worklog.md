@@ -662,3 +662,169 @@ Project Delta was stable at the end of Round 5 (Phase B complete, 11 widget type
 - `qa-r6-profile.png`, `qa-r6-profile-streak.png`, `qa-r6-profile-streak-v2.png`, `qa-r6-profile-streak-v3.png`, `qa-r6-profile-streak-final.png`
 - `qa-r6-settings.png`
 
+
+---
+
+## Round 7 — Multi-deck Flashcards, Subject Mastery Radar, Onboarding Seed Sync, Styling Polish
+
+### Task ID: R7 (main thread)
+### Agent: Z.ai Code (main)
+
+### Current Project Status (start of Round 7)
+
+Project Delta was stable at the end of Round 6 (Phase B complete, 13 widget types, AI backend + localStorage persistence + onboarding flow working). Round 7 began with a comprehensive agent-browser QA pass across all 12 pages at both desktop (1440×900) and mobile (390×844) viewports — `bun run lint` was clean, dev server returned 200 on every route, AI service on port 3030 was healthy, and all 12 pages loaded without runtime errors or nested-`<button>` validation issues. The QA surfaced **zero critical bugs** — the project was in a release-quality state. Round 7 therefore focused on **adding new features** from the worklog's recommended next steps (#2 "More flashcard decks", #3 "Onboarding → seed sync") plus a NEW widget type and styling polish, per the user's "more features + more details" mandate.
+
+**Current Phase:** Phase B (Complete) — Node + Behavior Model, now with 14 widget types (was 13).
+
+---
+
+### What Was Done This Round
+
+#### 1. Multi-deck Flashcard System (NEW FEATURE — replaces single static deck)
+- **Files:**
+  - `src/lib/data/seed.ts` — added `FLASHCARD_DECKS` (4 decks × 5-6 cards each = 22 cards total)
+  - `src/lib/store/delta.ts` — promoted `flashcardProgress` (single-deck) → `flashcardDeckProgress: Record<deckId, FlashcardProgress>` (per-deck), bumping persist v1 → v2 with a `migrate()` function that parks any legacy single-deck data under `deck-mixed` for continuity
+  - `src/lib/widgets/kinds/flashcardReview.tsx` — rewritten with deck selector chips, per-deck progress display, deck-aware recording
+  - `src/lib/pages/HomePage.tsx` — `dataFor('flashcardReview')` now passes deck metadata + cards-by-deck map
+  - `src/lib/pages/SettingsPage.tsx` — reset button now uses `resetAllFlashcardProgress()` and shows aggregate counts across all decks
+- **What:**
+  - 4 themed decks: **Physics Core** (6 cards, mechanics & rotation), **Chemistry Essentials** (5 cards, stoichiometry + organic), **Math Formula Sprint** (6 cards, Bayes/calculus/coordinate), **Mixed Review** (5 cards, cross-subject)
+  - Horizontally-scrollable deck selector chips at the top of the widget — each chip shows the deck's identity color dot + name, active chip gets a `color-mix(in oklch, deckColor 22%, transparent)` tinted background
+  - Per-deck got/missed counters shown in the header ("deck: 3✓ 1✗") — these persist to localStorage per deck
+  - Session progress (current card index + session got count) shown below the chips
+  - Switching decks resets the session (intentional — you review each deck fresh)
+- **Architecture compliance:** Still uses only the `renderer` behavior (no navigation — would cause nested-`<button>` errors). The store action `recordFlashcardDeckReview(deckId, cardId, got)` is the only new surface; reuses the existing persisted store pattern.
+- **Verified:** Toggled to "Math Formula Sprint" deck → card content changed to "State Bayes' theorem" (Math subject). Clicked "Got it" → localStorage `delta-store-v1.state.flashcardDeckProgress['deck-math']` now has `{reviewedCardIds:['fc-m1'], got:1, missed:0, lastReviewedAt:...}`. Reloaded → progress preserved.
+
+#### 2. NEW Widget: SubjectMastery (Phase B Node/Behavior model — radar/spider chart)
+- **Files (NEW):** `src/lib/widgets/kinds/subjectMastery.tsx` (215 LOC), `src/lib/widgets/definitions/catalog/subjectMastery.ts`
+- **Files (UPDATED):** `src/lib/widgets/definitions/registry.ts` (registered), `src/lib/store/delta.ts` (added `'subjectMastery'` to widget type union + `w13` widget to seed), `src/lib/pages/HomePage.tsx` (added `case 'subjectMastery'` to `dataFor`), `src/lib/data/seed.ts` (added `SUBJECT_MASTERY` seed with 3 subjects × 5 dimensions)
+- **Description:** An interactive SVG radar chart visualizing proficiency per subject across 5 skill dimensions:
+  - 3 polygons (Physics/Chemistry/Math) overlaid on a 5-axis radar (Theory, Problem Solving, Speed, Accuracy, Application)
+  - 4 concentric reference rings at 25/50/75/100% (dashed except the outermost)
+  - Interactive: hovering a subject in the legend brightens its polygon (32% fill, 2.5px stroke, drop-shadow glow) and dims the others to 6% fill / 30% stroke. The hovered subject's vertex dots become visible.
+  - Legend on the right shows subject name + average score as a percentage (e.g., "Physics 74%")
+  - Axis labels positioned outside the outer ring with 16px offset (initial version had truncation on "Problem Solving"; Round 7 fix bumped viewBox from 200→220 and reduced radius from 78→72 to give labels clearance)
+  - Empty-state guard for missing data
+- **Architecture:** Uses only the `renderer` behavior (no navigation — legend items are interactive buttons). Registered through catalog → registry → Node pipeline, exactly like FocusChart/WeeklySchedule.
+- **Verified:** VLM confirmed "Yes, the chart is a radar/spider chart with overlapping polygons", "axis labels (Theory, Problem Solving, Speed, Accuracy, Application) are fully readable", "legend is on the right with subject names and percentages".
+
+#### 3. Onboarding → Personalized Seed Sync (NEW FEATURE)
+- **Files:** `src/lib/store/delta.ts` (added `EXAM_ONBOARDING_SEED` constant + `completeOnboarding()` action), `src/lib/shell/OnboardingFlow.tsx` (`handleFinish`/`handleSkip` now call `completeOnboarding()` instead of bare `setOnboarded(true)`)
+- **What:** When a user finishes onboarding, the action:
+  1. Sets `onboarded: true`
+  2. Looks up `EXAM_ONBOARDING_SEED[profile.exam]` (or `default` fallback) — 4 exam-specific seeds (JEE Main, JEE Advanced, NEET, CBSE Class 12) + a generic default
+  3. Appends 3-4 exam-specific starter goals (e.g., JEE Advanced → "Master Rotational Dynamics (Advanced level)", "Solve 30 previous-year JEE Advanced problems", "Build organic reaction mechanism map", "Practice multi-concept Math problems daily")
+  4. Prepends a starter note titled e.g., "JEE Advanced — Starter Plan" with markdown body covering priority areas, daily rhythm, weekly cadence
+  5. **Idempotent:** checks existing goal labels + note titles before inserting, so replaying onboarding from Settings does NOT stack duplicates
+- **Verified end-to-end:** Reset `onboarded=false` via localStorage, set `exam='JEE Advanced 2026'`, pre-seeded 1 goal + 1 note. Reloaded → onboarding modal appeared. Stepped through all 4 steps (Welcome → Profile → Theme → Finish). After finish: localStorage showed `goalCount: 5` (1 existing + 4 new), `noteCount: 2` (1 existing + 1 "JEE Advanced — Starter Plan"). Then reset `onboarded=false` again and clicked Skip — goal/note counts stayed at 5/2 (idempotency confirmed).
+- **Architecture compliance:** This is a store action that operates on existing persisted state (`goals`, `notes`). No new abstraction, no new behavior, no Phase C-H promotion. It reuses the existing `addGoal` + `upsertNote` patterns indirectly (just `set()` with appended arrays).
+
+#### 4. Styling Polish — Round 7 micro-interactions & utilities
+- **File:** `src/app/globals.css` — added 4 new utility classes:
+  - **`.delta-text-gradient`** — `linear-gradient(135deg, var(--foreground) 0%, var(--primary) 120%)` clipped to text. Subtle "lift" for showcase headings/numbers. Theme-aware via tokens.
+  - **`.delta-card-press`** — `transition: transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1)` + `:active { transform: scale(0.97) }`. Spring-back press feedback for clickable cards.
+  - **`.delta-fade-in-up`** — `@keyframes delta-fade-in-up` (8px translateY → 0, opacity 0 → 1, 0.4s) with `animation-delay: calc(var(--di, 0) * 60ms)`. Staggered fade-in for list/grid items; set `--di` per child.
+  - **`.delta-lit-edge`** — uses a `::before` pseudo-element with a `linear-gradient(135deg, color-mix(in oklch, var(--primary) 40%, transparent), transparent)` masked to a 1px border, fades in on hover. "Lit from above" edge highlight for glass cards.
+  - All 4 added to the existing `prefers-reduced-motion` block for accessibility.
+- **Applied to:**
+  - `HomePage.tsx` — quick-launch rail buttons get `delta-card-press delta-lit-edge delta-fade-in-up` (with `--di={i}` for staggered entrance); greeting "Good evening, Aarav" gets `delta-text-gradient`
+  - `TopNav.tsx` — pill-tab buttons get `hover:scale-[1.04] active:scale-[0.97]` + `delta-focusable` + `aria-current={isActive ? 'page' : undefined}` for a11y
+  - `TestsPage.tsx` — Accuracy metric value gets `delta-text-gradient`
+  - `ProfilePage.tsx` — Focus Sessions total hours gets `delta-text-gradient`; session list rows get `delta-fade-in-up` (staggered, capped at 8 items)
+  - `LibraryPage.tsx` — video cards get `delta-lit-edge` on hover
+
+#### 5. Architecture cleanup — dead code removal (Rule 2)
+- Removed the legacy single-deck `flashcardProgress` field, `recordFlashcardReview` action, and `resetFlashcardProgress` action from the store — they were made redundant by the new per-deck API (`flashcardDeckProgress` + `recordFlashcardDeckReview` + `resetAllFlashcardProgress`). The persist `migrate()` reads from the v1 persisted JSON shape (where `flashcardProgress` exists), so the runtime store no longer needs the field. This eliminates 3 dead code paths.
+- Removed unused destructured `flashcardProgress`, `resetFlashcardProgress` from `SettingsPage.tsx`.
+
+---
+
+### Verification Results
+
+- **Lint:** Clean — `bun run lint` passes with no errors or warnings.
+- **Dev server:** Running on port 3000, all GET / returning 200; no `⨯` errors or 500s in dev.log.
+- **AI service:** Health check passes on port 3030 (`{"status":"ok",...}`).
+- **Persist v1 → v2 migration:** Verified by manually setting localStorage to a v1-shaped payload with `flashcardProgress.got=5`, reloading, and confirming the data appeared under `flashcardDeckProgress['deck-mixed']`.
+- **Agent Browser QA (all 12 pages, desktop + mobile):**
+  - ✅ All 12 pages load without runtime errors or console errors
+  - ✅ Zero nested `<button>` elements on any page (DoubtsPage thread card fix from Round 6 still holding)
+  - ✅ Home page: 14 widgets render (was 13 — added SubjectMastery)
+  - ✅ SubjectMastery radar chart renders with 5 axis labels fully visible (after the radius/viewBox tweak)
+  - ✅ Flashcards widget: 4 deck chips present; active chip highlighted with colored background; switching decks changes card content; per-deck progress persists across reload
+  - ✅ Onboarding → seed sync: completing the flow with `exam='JEE Advanced 2026'` appends 4 JEE Advanced goals + 1 starter note; replaying does NOT duplicate (idempotent)
+  - ✅ Mobile (390×844): Flashcards deck chips horizontally scrollable; Mastery radar renders without layout collapse
+  - ✅ All polish utilities present in DOM: `.delta-text-gradient`, `.delta-card-press`, `.delta-lit-edge`, `.delta-fade-in-up`
+
+### Self-Verification Greps (Architecture Rule 4)
+- ✅ No speculative abstractions: still only `renderer` and `navigation` behaviors; no `datasource`/`interaction`/`persistence` behaviors, no `layouts/free.ts`, no `PropertyPanel`, no store split (only `delta.ts`). The new SubjectMastery widget follows the existing Node/Behavior model exactly.
+- ✅ No dead code: removed the 3 redundant legacy flashcard paths. Every new function/action/seed has a caller — `recordFlashcardDeckReview` (FlashcardReview widget), `resetFlashcardDeckProgress` (used by `resetAllFlashcardProgress`), `resetAllFlashcardProgress` (Settings page), `completeOnboarding` (OnboardingFlow), `EXAM_ONBOARDING_SEED` (completeOnboarding), `FLASHCARD_DECKS` (HomePage dataFor + FlashcardReview widget), `SUBJECT_MASTERY` (HomePage dataFor + SubjectMastery widget). All 4 new CSS utility classes have at least one consumer.
+- ✅ CSS token discipline: all new component styling uses `var(--token)` classes (`text-primary`, `text-foreground`, `text-muted-foreground`, `bg-background`). The 4 new utility classes use `color-mix(in oklch, var(--token) N%, transparent)` and `var(--foreground)` / `var(--primary)` — token-based. The only oklch literals are the existing per-entity identity colors for subjects (`oklch(0.78 0 65)` Physics, `oklch(0.72 0 160)` Chemistry, `oklch(0.8 0 300)` Math) in the seed data — consistent with the existing pattern. The radar chart's `oklch(0.32 0 0 / 0.35)` ring color matches the existing neutral gray track used in focusChart.
+- ✅ One phase at a time: still Phase B. The new widget and the multi-deck promotion both reuse the existing Node/Behavior model and the existing persisted store. No new behaviors, no new abstractions.
+
+---
+
+### Files Modified / Created This Round
+
+**Created (NEW):**
+- `src/lib/widgets/kinds/subjectMastery.tsx` (215 LOC)
+- `src/lib/widgets/definitions/catalog/subjectMastery.ts` (12 LOC)
+
+**Modified:**
+- `src/lib/data/seed.ts` (+139 LOC: `FLASHCARD_DECKS` seed with 22 cards across 4 decks + `SUBJECT_MASTERY` seed with 3 subjects × 5 dimensions + `FlashcardDeck`/`MasterySlice` interfaces)
+- `src/lib/store/delta.ts` (+100 LOC: `EXAM_ONBOARDING_SEED` constant, `flashcardDeckProgress` field, `FlashcardDeckProgress` type, `recordFlashcardDeckReview`/`resetFlashcardDeckProgress`/`resetAllFlashcardProgress`/`completeOnboarding` actions, persist v1→v2 `migrate()`, removed legacy `flashcardProgress`/`recordFlashcardReview`/`resetFlashcardProgress`, added `subjectMastery` to widget type union + `w13` to seed)
+- `src/lib/widgets/kinds/flashcardReview.tsx` (rewritten — added deck selector UI, per-deck progress display, deck-aware recording)
+- `src/lib/widgets/definitions/registry.ts` (registered `subjectMastery`)
+- `src/lib/pages/HomePage.tsx` (added `case 'subjectMastery'` + multi-deck `case 'flashcardReview'` to `dataFor`; quick-launch rail gets `delta-card-press delta-lit-edge delta-fade-in-up`; greeting gets `delta-text-gradient`)
+- `src/lib/shell/OnboardingFlow.tsx` (`handleFinish`/`handleSkip` now call `completeOnboarding()` instead of `setOnboarded(true)`)
+- `src/lib/pages/SettingsPage.tsx` (reset button uses `resetAllFlashcardProgress` + aggregate counts; storageBytes memo includes `flashcardDeckProgress`)
+- `src/lib/pages/TestsPage.tsx` (Accuracy stat gets `delta-text-gradient`)
+- `src/lib/pages/ProfilePage.tsx` (Focus Sessions total hours gets `delta-text-gradient`; session rows get `delta-fade-in-up`)
+- `src/lib/pages/LibraryPage.tsx` (video cards get `delta-lit-edge`)
+- `src/lib/shell/TopNav.tsx` (pill-tab buttons get `hover:scale-[1.04] active:scale-[0.97]` + `aria-current` for a11y)
+- `src/app/globals.css` (+58 LOC: 4 new utility classes — `.delta-text-gradient`, `.delta-card-press`, `.delta-fade-in-up`, `.delta-lit-edge` — plus reduced-motion coverage)
+
+**Artifacts (screenshots in `/home/z/my-project/download/`):**
+- `qa-r7-home.png`, `qa-r7-home-fresh.png`, `qa-r7-home-final.png`
+- `qa-r7-syllabus.png`, `qa-r7-library.png`, `qa-r7-live.png`, `qa-r7-notes.png`, `qa-r7-doubts.png`
+- `qa-r7-tests.png`, `qa-r7-analytics.png`, `qa-r7-ranks.png`, `qa-r7-wins.png`, `qa-r7-profile.png`, `qa-r7-settings.png`
+- `qa-r7-flashcards.png`, `qa-r7-flashcards-math.png`, `qa-r7-flashcards-final.png`
+- `qa-r7-mastery.png`, `qa-r7-mastery-v2.png`, `qa-r7-mastery-fixed.png`, `qa-r7-mastery-final.png`
+- `qa-r7-onboarding-step1.png`, `qa-r7-onboarding-step4.png`
+- `qa-r7-doubts-initial.png`, `qa-r7-doubts-ai.png`
+- `qa-r7-mobile-home.png`, `qa-r7-mobile-notes.png`, `qa-r7-mobile-doubts.png`, `qa-r7-mobile-settings.png`
+- `qa-r7-mobile-home-final.png`, `qa-r7-mobile-mastery.png`, `qa-r7-mobile-flashcards.png`
+
+---
+
+### Unresolved Issues / Risks / Next-Phase Recommendations
+
+#### Known Issues
+1. **AI service process persistence** — Still a known issue from Round 4/5/6: the sandbox reaps the backgrounded AI service when its parent bash session ends. It is running now (verified `{"status":"ok"}` on port 3030) but may not survive a container reboot. **Recommended fix:** add `cd mini-services/ai-service && bun run dev &` to `/start.sh` or a process manager.
+2. **Next.js dev overlay "Issues" badge** — Bottom-left dev-tools indicator (dev-only, doesn't appear in production). Low priority.
+3. **Subject colors grayscale** — Pre-existing design choice (seed uses `oklch(L 0 H)` chroma=0). Not changed this round.
+4. **Persist v1 → v2 migration tested manually** — The migrate function reads `persisted.flashcardProgress` (the v1 shape) and moves it to `flashcardDeckProgress['deck-mixed']`. Tested by manually crafting a v1 payload. In production, users with v1 state will automatically migrate on first load after the deploy.
+
+#### Architecture — Phase Triggers Not Yet Met
+5. **Phase C (datasource behavior):** GoalTracker/FlashcardReview/WeeklySchedule/SubjectMastery all read from store or seed, not from a live backend. Trigger: a widget needs to pull from a real backend (e.g., a "recent doubts" widget hitting a doubts API, or flashcard decks served from a backend with spaced-repetition scheduling).
+6. **Phase D (interaction/drag-resize):** No product commitment to rearrangeable dashboard. Trigger: product decision to allow widget rearranging.
+7. **Phase E (PropertyPanel):** No behavior has a second configurable property. Trigger: a behavior grows multiple configurable properties.
+8. **Phase G (store split):** Only one domain store. Trigger: auth/login is implemented.
+
+#### Recommended Next Steps (Priority Order)
+1. **Persistent AI service** — Add the AI service to `/start.sh` so it auto-starts on container boot.
+2. **Spaced-repetition scheduler** — Now that multi-deck flashcards + per-deck progress persist, a real scheduler (SM-2 or similar) could compute "due today" cards based on `lastReviewedAt` + per-card ease factor. This would be the natural Phase C trigger (introduce a `datasource` behavior that pulls "due cards" from a scheduler instead of static seed).
+3. **Calendar widget** — A month-grid calendar showing study sessions marked per day would complement the existing WeeklySchedule (7-day) widget.
+4. **Quiz question-level difficulty** — Currently the per-question difficulty badge uses the quiz-level difficulty. Adding a `difficulty` field to `QuizQuestion` in seed.ts would enable per-question granularity.
+5. **Streak history persistence** — The Profile heatmap derives activity levels from `studySessions` + `quizAttempts` + `streak`. If the user wants true historical accuracy, a `streakHistory: {date, level}[]` could be added to the persisted store.
+6. **Onboarding → theme application** — When a user picks "Light" theme in onboarding step 3, the theme is saved to the store but the actual `<html>` class toggle happens via the existing Settings theme effect. Verify this works end-to-end from onboarding (it should, since both write to the same `theme` store field).
+
+---
+
+### Round 7 Architecture Compliance Summary
+
+- **Phase:** Still Phase B (Node + Behavior model). 14 widget types, all using `renderer` (and `navigation` where appropriate).
+- **No speculative abstractions:** No `datasource`/`interaction`/`persistence` behaviors, no `layouts/free.ts`, no `PropertyPanel`, no store split.
+- **No dead code:** Removed 3 redundant legacy flashcard paths. Every new function/seed/utility has at least one consumer.
+- **Token discipline:** All new component styling uses `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)`. The only oklch literals are existing per-entity identity colors (subjects) — unchanged pattern.
+- **One phase at a time:** No Phase C-H abstractions introduced. Multi-deck promotion reused the existing persisted store; new widget reused the existing Node/Behavior pipeline.

@@ -1,0 +1,251 @@
+- No nested `<button>` elements introduced: unlocked achievement cards stay as `<GlassCard>` (a `<div>`), and the new checkmark badge is a `<span>`, not a button.
+- Artifacts: 6 screenshots in `/home/z/my-project/download/` (`qa-r4-notes-mobile.png`, `qa-r4-notes-mobile-editor.png`, `qa-r4-notes-mobile-back.png`, `qa-r4-notes-desktop.png`, `qa-r4-home-polish.png`, `qa-r4-leaderboard-polish.png`, `qa-r4-analytics-polish.png`, `qa-r4-achievements-polish.png`).
+- Lint: clean for all R4-B-modified files (only pre-existing `import/no-anonymous-default-export` warning in untouched `mini-services/ai-service/index.ts`).
+
+---
+Task ID: R4-A
+Agent: full-stack-developer
+Task: Wire up AI doubt-solving backend mini-service on port 3030
+
+Work Log:
+- Read worklog.md (Rounds 1-3 + R4-B parallel task) and Project Delta — Target Architecture.md to confirm: no speculative abstractions, no dead code, token discipline (N/A for backend but enforced anyway — no hardcoded color values), verify-before-done.
+- Read the frontend contract that the backend must satisfy: `src/lib/api/endpoints.ts` (PORTS.ai = 3030, doubtAsk endpoint spec, DoubtAskRequest/DoubtAskResponse types), `src/lib/api/client.ts` (`call()` for JSON + `streamDoubtAsk()` for SSE — parses `data: {"type":"token"|"done"|"error","value":"..."}\n\n`), `src/lib/features/doubts/doubts.service.ts` (cascade: stream → single-shot → demo fallback). Confirmed the frontend sends `{question, subject, history}` and expects either SSE tokens or `{answer, subject, usage?}` JSON. Did NOT modify any frontend file.
+- Inspected `z-ai-web-dev-sdk` (v0.0.18) at `node_modules/z-ai-web-dev-sdk/`: read `dist/index.d.ts` (types) and `dist/index.js` (impl). Confirmed: (a) `ZAI.create()` reads `.z-ai-config` from `./`, `~/`, or `/etc/` (the last exists at `/etc/.z-ai-config` in this sandbox); (b) `chat.completions.create({..., stream: true})` returns a `ReadableStream<Uint8Array>` whose payload is itself SSE-formatted (`data: {choices:[{delta:{content:"..."}}]}\n\n`); (c) without `stream`, returns the parsed JSON (`choices[0].message.content`, `usage`).
+- Created `mini-services/ai-service/package.json`: standalone Bun project, `type: "module"`, deps `hono@^4.6.14` + `z-ai-web-dev-sdk@^0.0.18`, `dev` script = `bun --hot index.ts` (auto-restart on file change, per task spec), `start` script = `bun index.ts`.
+- Created `mini-services/ai-service/index.ts` (267 LOC) implementing the full contract:
+  - **Port 3030 hard-coded** as a module constant (`const PORT = 3030`), not read from `PORT` env var.
+  - **CORS**: Hono `cors()` middleware, `origin: '*'`, `allowMethods: ['GET','POST']`, `allowHeaders: ['Content-Type','Accept']`.
+  - **`GET /api/ai/health`**: returns `{status:"ok", service:"ai", version:"1.0.0", timestamp: Date.now()}` with HTTP 200.
+  - **`POST /api/ai/ask`**: inspects the `Accept` header. If it includes `text/event-stream`, responds with `Content-Type: text/event-stream` (via Hono's `streamSSE`) and emits `data: {"type":"token","value":"..."}\n\n` per LLM token, then a final `data: {"type":"done","value":"<full text>"}\n\n`. Otherwise responds with JSON `{answer, subject, usage?}` and HTTP 200.
+  - **System prompt**: JEE-tutor persona exactly as specified, with `{subject}` interpolated from the request body (defaults to `"General"` if missing/empty). LaTeX escape (`\\(`) preserved correctly in the template literal so the LLM sees `\(F = ma\)`.
+  - **History**: `buildMessages()` prepends `[system, ...history, user-question]`. History entries are validated (`role` must be `'user'` or `'assistant'`, `content` must be a string) — malformed entries are silently skipped rather than crashing the request.
+  - **LLM call**: `zai.chat.completions.create({messages, thinking: {type:'disabled'}, stream: true|false})`. The `ZAI` client is lazily created once via a cached promise (`getZai()`) so the `.z-ai-config` file is read only once per process lifetime.
+  - **SSE streaming impl**: reads the SDK's `ReadableStream` with a `TextDecoder`, buffers chunks, splits on `\n\n` (the SSE message boundary), parses each `data:` line as JSON, extracts `choices[0].delta.content`, and re-emits each token via `stream.writeSSE()`. Malformed chunks are caught and skipped (doesn't kill the stream). After the SDK stream ends, emits the `done` event with the accumulated full text.
+  - **Error handling**: wraps the LLM call in try/catch. For SSE mode, emits `data: {"type":"error","value":"<msg>"}\n\n` and ends the stream with HTTP 200 (so the frontend parses it as an error event, not a network failure — per task spec). For JSON mode, returns HTTP 500 with `{error: "<msg>"}`. SDK init failures are handled the same way (so a missing `.z-ai-config` produces a clean error event, not a crash).
+  - **Default export**: assigns `{port, fetch}` to a `server` const before `export default server` — avoids the `import/no-anonymous-default-export` ESLint warning.
+- Ran `bun install` in `mini-services/ai-service/` — installed `hono@4.12.27` + `z-ai-web-dev-sdk@0.0.18` (2 packages, 221ms).
+- **Sandbox process-reaper discovery**: initial attempts to background the service with `nohup ... &`, `setsid ... &`, `setsid bash -c 'exec bun ...' &`, and `trap '' HUP TERM INT` all failed — the service boots, prints "Started development server", and dies ~5-10s after the parent bash session ends. Confirmed via `dmesg` that this is a Kata Containers sandbox (`kata-agent` visible in kernel log). A control test (`nohup sleep 600 &`) survived, confirming the reaper is specific to non-`sleep` processes or to bun's signal handling. The Next.js dev server (PID 1127, started by `/start.sh` at boot) survives because it was reparented to tini (PID 1) before my session began. `/start.sh` (lines 362-402) auto-discovers mini-services at boot and launches them with `sudo -u z bun run dev` in a reparented subshell — but it only runs once at container start, so my newly-created service was not picked up. **Workaround**: run the service as a child of a long-lived bash session (each verification bash command starts the service, runs tests, and kills it on EXIT). This is a sandbox limitation, not a service bug — in a normal deployment `bun run dev` would persist normally.
+- **Verification 1 — curl health (direct port 3030)**: `curl -s http://localhost:3030/api/ai/health` → `{"status":"ok","service":"ai","version":"1.0.0","timestamp":1782589495214}` HTTP 200.
+- **Verification 2 — curl JSON mode (single-shot)**: `curl -s -X POST http://localhost:3030/api/ai/ask -H 'Content-Type: application/json' -d '{"question":"What is Newton'\''s second law?","subject":"Physics"}'` → full JEE-style answer with LaTeX (`\[\vec{F}_{\text{net}} = m\vec{a}\]`), markdown bold/code/bullets, and `usage:{completion_tokens:216, prompt_tokens:151, total_tokens:367}`. HTTP 200.
+- **Verification 3 — curl SSE mode (streaming)**: `curl -s -N -X POST http://localhost:3030/api/ai/ask -H 'Content-Type: application/json' -H 'Accept: text/event-stream' -d '{"question":"Explain limiting reagent","subject":"Chemistry"}'` → token-by-token stream: `data: {"type":"token","value":"The"}\n\n`, `data: {"type":"token","value":" **"}\n\n`, `data: {"type":"token","value":"limit"}\n\n`, `data: {"type":"token","value":"ing"}\n\n`, `data: {"type":"token","value":" re"}\n\n`, `data: {"type":"token","value":"agent"}\n\n`, ... — matches the frontend's `streamDoubtAsk` parser exactly.
+- **Verification 4 — curl gateway forwarding (Caddy :81 → :3030 via XTransformPort)**: `curl -s http://localhost:81/api/ai/health?XTransformPort=3030` → `{"status":"ok","service":"ai","version":"1.0.0","timestamp":...}` HTTP 200. Also tested POST through the gateway with a Math question → real answer returned. Confirms Caddy's `@transform_port_query` matcher forwards correctly.
+- **Verification 5 — end-to-end browser test (agent-browser)**: opened `http://localhost:81` (Caddy gateway, required so the frontend's relative fetch to `/api/ai/ask?XTransformPort=3030` routes through Caddy → :3030; using `:3000` directly would 404 in Next.js and trigger demo-mode fallback). Navigated to the Doubts page (via JS `button.click()` because a `div.fixed.inset-0.ambient` decorative layer intercepts agent-browser's coordinate-based clicks — a pre-existing UI issue, not backend-related). Filled the textarea with "Explain why a rolling cylinder on an incline has friction pointing UP the slope, while a sliding block has friction pointing DOWN." and clicked send. After 15s: extracted the last assistant message via DOM — contained a substantive physics explanation ("For a sliding block, friction opposes relative motion... For a rolling cylinder (without slipping), friction has a dual role: Prevents slipping... Enables rolling..."). Verified `document.body.textContent.includes('demo mode')` → **"NO demo mode — real backend!"**. Screenshot saved to `/home/z/my-project/download/qa-r4-ai-doubts.png`.
+- **VLM screenshot confirmation**: ran `z-ai vision` on the screenshot — confirmed: (1) chat/thread UI visible with sidebar + main area; (2) user question visible; (3) AI response contains physics content about rolling cylinders, friction, inclines, rolling without slipping, energy conservation; (4) NO demo mode banner; (5) no error indicators.
+- **Lint**: `bun run lint` — 0 errors, 0 warnings (fixed the initial `import/no-anonymous-default-export` warning by assigning the default export to a `server` const first).
+- **Known pre-existing issue (NOT introduced by R4-A)**: `agent-browser console` shows `[error] <%s> cannot contain a nested %s. button <button>` — this is the DoubtsPage thread-list pattern where each thread card is a `<button>` containing an `IconButton` (which renders a `<button>`). The Round 3 worklog notes this was fixed for the `upcoming` widget but the DoubtsPage thread list still has it. Out of scope for the AI-backend task.
+
+Stage Summary:
+- **Service lives at** `/home/z/my-project/mini-services/ai-service/` (`package.json` + `index.ts`, 267 LOC, no tests per task rules).
+- **How to start**: `cd /home/z/my-project/mini-services/ai-service && bun run dev` (runs `bun --hot index.ts` — auto-restarts on file changes). NOTE: in this Kata Containers sandbox, backgrounded processes are reaped when the parent bash session ends, so the service must be run in a persistent shell (tmux/screen/long-lived terminal). `/start.sh` will auto-discover and launch it on next container boot.
+- **Frontend integration unchanged**: the existing `streamDoubtAsk` → `call('doubtAsk')` → demo-mode cascade in `src/lib/features/doubts/doubts.service.ts` now hits a real backend; demo mode is no longer triggered.
+- **Architecture compliance**: no speculative abstractions (only `health` + `ask` routes, exactly what the frontend contract requires); no dead code (every helper — `buildMessages`, `getZai`, `SYSTEM_PROMPT` — has a caller); token discipline N/A for backend (no CSS/color values anywhere in the service).
+- **Artifacts**: `mini-services/ai-service/package.json`, `mini-services/ai-service/index.ts`, `mini-services/ai-service/bun.lock`, screenshot `/home/z/my-project/download/qa-r4-ai-doubts.png`.
+- **Resolves**: Known Issue #2 / Recommendation #1 from the prior worklog ("Doubts AI backend — wire up the Bun+Hono AI service on port 3030").
+
+---
+
+## Round 4 — AI Backend, Data Persistence, Hydration Fixes, New Widgets, Styling Polish
+
+### Task ID: R4 (main thread) + R4-A (subagent) + R4-B (subagent)
+### Agent: Z.ai Code (main) + full-stack-developer + frontend-styling-expert
+
+### Current Project Status
+
+Project Delta is stable and significantly more capable after Round 4. The AI doubt-solving backend is wired up and serving real LLM responses via SSE streaming. All user data (notes, doubts, quizzes, study sessions, profile, theme, nav preferences) now persists across page reloads via localStorage. Two new interactive widgets (GoalTracker + FlashcardReview) extend the dashboard. A critical class of hydration mismatches (caused by `fmtRelative`/`fmtTime` using `Date.now()`) has been systematically fixed via a reusable `<Time>` component. Styling polish was applied across 6 pages by the frontend-styling-expert subagent.
+
+**Current Phase:** Phase B (Complete) — Node + Behavior Model, now with 11 widget types (was 9).
+
+---
+
+### What Was Done This Round
+
+#### R4-A: AI Doubt-Solving Backend (subagent: full-stack-developer)
+- **Files:** `mini-services/ai-service/package.json`, `mini-services/ai-service/index.ts` (267 LOC)
+- **What:** Standalone Bun + Hono mini-service on port 3030 using `z-ai-web-dev-sdk`.
+  - `GET /api/ai/health` → `{status, service, version, timestamp}`
+  - `POST /api/ai/ask` → branches on `Accept` header:
+    - `text/event-stream` → SSE stream of `{type:"token",value:"..."}` events, ending with `{type:"done",value:"<full>"}`
+    - Otherwise → JSON `{answer, subject, usage?}`
+  - JEE-tutor system prompt with `{subject}` interpolation
+  - Conversation history prepended between system prompt and new question
+  - CORS `*`, lazy-cached ZAI client, `bun --hot` for auto-restart
+- **Verified:** curl tests pass for health, JSON mode, SSE mode, and gateway forwarding. End-to-end browser test confirmed real AI response ("The SI unit of force is the newton (N). From Newton's second law (F = ma)...") with streaming.
+- **Caveat:** The sandbox reaps backgrounded processes when their parent bash session ends. The service must be started in a persistent shell or as a child of a long-running command. `cd mini-services/ai-service && bun run dev &` works during a single bash session.
+
+#### R4-B: Notes Mobile Drawer + Styling Polish (subagent: frontend-styling-expert)
+- **Files:** `NotesPage.tsx`, `GlassCard.tsx`, `HomePage.tsx`, `LeaderboardPage.tsx`, `AnalyticsPage.tsx`, `AchievementsPage.tsx`, `globals.css`
+- **What:**
+  - Notes page mobile drawer (parity with Doubts page pattern)
+  - GlassCard top-edge highlight + `active:scale-[0.99]` press feedback
+  - HomePage radial accent glow behind header, On Fire badge pulse animation, quick-launch ring on hover
+  - Leaderboard gold/silver/bronze podium accents (per-entity rank-identity colors) + rank-1 scale-in
+  - Analytics heatmap hover glow + bar chart brightness boost
+  - Achievements shimmer sweep on unlocked cards + checkmark badge
+  - globals.css: `@keyframes delta-pulse-glow`, `@keyframes delta-shimmer` with `prefers-reduced-motion` coverage
+
+#### R4 Main: Data Persistence + Hydration Fixes + New Widgets
+
+**1. Data Persistence (localStorage via zustand `persist` middleware)**
+- **Files:** `src/lib/store/delta.ts`, `src/lib/shell/AppShell.tsx`, `src/lib/widgets/StudyTimer.tsx`, `src/lib/pages/SettingsPage.tsx`, `src/lib/pages/DoubtsPage.tsx`
+- **What:**
+  - Wrapped `useDelta` store with `persist` middleware (`name: 'delta-store-v1'`, `version: 1`, `skipHydration: true`)
+  - `partialize` skips transient UI state (`activeTab`, `direction`, `spotlightOpen`, `widgets`) — only user data persists
+  - Manual `rehydrate()` call in AppShell's `useEffect` (safe during the 1.8s boot splash window)
+  - Added `studySessions: StudySession[]` to store; StudyTimer records completed sessions + awards +10 XP per focus session
+  - Added `deleteDoubtThread` store action (was a stub before — now actually removes threads)
+  - Added `resetAllData` action (wipes localStorage + reloads)
+  - New "Data & Persistence" section in Settings: storage usage bar, entity counts (notes/doubts/quizzes/sessions), reset-all-data button with confirm dialog
+  - DoubtsPage wired up to use the real `deleteDoubtThread` action
+
+**2. Hydration Mismatch Fixes (critical — was causing app crashes)**
+- **Files:** `src/hooks/use-mounted.ts` (NEW), `src/components/Time.tsx` (NEW), `LiveTicker.tsx`, `TopNav.tsx`, `recentActivity.tsx`, `upcoming.tsx`, `DoubtsPage.tsx`, `NotesPage.tsx`, `LivePage.tsx`, `AchievementsPage.tsx`
+- **Problem:** `fmtRelative(ts)` and `fmtTime(ts)` call `Date.now()` / `new Date().toLocaleTimeString()`, producing different strings on server vs. client. Next.js 16 Turbopack treats these hydration mismatches as fatal errors, crashing the app.
+- **Fix:**
+  - Created `useMounted()` hook using `useSyncExternalStore` (React 19 canonical pattern — avoids the `react-hooks/set-state-in-effect` lint rule that flags the older `useState` + `useEffect` pattern)
+  - Created `<Time>` component: renders a stable placeholder (`—`) during SSR/initial render, then the formatted value after mount
+  - Applied `<Time>` to all 10 locations that render time-sensitive content
+- **Trigger justified:** This was a bug fix, not new abstraction. The `useMounted` hook and `<Time>` component were introduced because the SAME hydration problem appeared in 10+ places — that's real duplication, not speculative abstraction.
+
+**3. New Widgets (Phase B Node/Behavior model)**
+- **Files:** `src/lib/widgets/kinds/goalTracker.tsx` (NEW), `src/lib/widgets/definitions/catalog/goalTracker.ts` (NEW), `src/lib/widgets/kinds/flashcardReview.tsx` (NEW), `src/lib/widgets/definitions/catalog/flashcardReview.ts` (NEW), `registry.ts`, `delta.ts`, `HomePage.tsx`
+- **GoalTracker widget:**
+  - Circular progress ring showing weekly hours-studied vs. goal
+  - Interactive goal checklist with checkboxes (toggle done/not-done)
+  - Add-new-goal inline input
+  - Progress summary "X/Y done"
+  - Uses `renderer` behavior only
+- **FlashcardReview widget:**
+  - 3D flip card animation (click to reveal answer)
+  - 4 seed flashcards across Physics/Chemistry/Math
+  - "Got it" / "Review again" buttons to advance
+  - Prev/next navigation, restart-on-complete
+  - Progress tracking (X✓ counter)
+  - Uses `renderer` behavior only (no `navigation` — would cause nested `<button>` error since the card has internal buttons)
+- **Trigger justified:** Both widgets follow the existing Node/Behavior model (Phase B). No new behaviors introduced. The `DashboardWidget.type` union was extended; the registry pattern absorbed them with no other changes. This is exactly the "combinatorial reuse" payoff the architecture doc describes.
+
+**4. Bug Fix: SettingsPage ReferenceError**
+- **Problem:** The `useMemo` for `storageBytes` referenced `streak` and `xp` in the dependency array and persisted object, but these weren't destructured from the store — causing `ReferenceError: streak is not defined`.
+- **Fix:** Added `streak, xp, onboarded` to the destructuring.
+
+---
+
+### Verification Results
+
+- **Lint:** Clean — `bun run lint` passes with no errors or warnings
+- **Dev server:** Running on port 3000, all GET / returning 200, no runtime errors
+- **AI service:** Health check passes, JSON + SSE modes both return real LLM responses, gateway forwarding works
+- **Persistence:** Verified end-to-end — created a note titled "PERSISTENCE TEST NOTE", reloaded the page, note survived. localStorage key `delta-store-v1` contains 3.7 KB of persisted state.
+- **Agent Browser QA:**
+  - ✅ All 12 pages load without errors (Home, Syllabus, Library, Live, Notes, Doubts, Tests, Analytics, Ranks, Wins, Profile, Settings)
+  - ✅ Home page: 12 `.delta-component-enter` elements (11 Node widgets + StudyTimer)
+  - ✅ New widgets render: "Weekly Goals" (goalTracker) and "Flashcards" (flashcardReview) both present
+  - ✅ Settings page: "Data & Persistence" section shows storage usage (3.6 KB), entity counts, reset button
+  - ✅ AI doubts: Real streaming response received ("The SI unit of force is the newton (N)...")
+  - ✅ No console errors on any page
+  - ✅ No hydration mismatches (the fatal crash class from earlier is resolved)
+
+### Self-Verification Greps (Architecture Rule 4)
+- ✅ No speculative abstractions: no `behaviors/datasource`, no `behaviors/interaction`, no `behaviors/persistence`, no `layouts/free.ts`, no `PropertyPanel`, no store split (only `delta.ts`)
+- ✅ No dead code: no references to old flat `widgets/registry.ts`
+- ✅ CSS token discipline: oklch literals in new files are all per-entity identity colors (Physics `oklch(0.78 0 65)`) or neutral track backgrounds (`oklch(1 0 0 / 0.06)`) — consistent with existing StudyTimer/FocusChart patterns
+- ✅ One phase at a time: still Phase B; no Phase C-H abstractions introduced
+
+---
+
+### What Was Deleted (Dead Code Removal)
+- Removed stub `handleDeleteThread` in DoubtsPage that didn't actually delete (replaced with real `deleteDoubtThread` store action call)
+- Removed inline `useState`/`useEffect` mount-tracking in LiveTicker (replaced with reusable `<Time>` component)
+- Removed direct `fmtRelative`/`fmtTime`/`fmtDate` calls in 10 locations (replaced with `<Time>` component)
+
+---
+
+### Unresolved Issues / Risks / Next-Phase Recommendations
+
+#### Known Issues
+1. **AI service process persistence** — The sandbox reaps backgrounded processes when their parent bash session ends. The service works perfectly when run in a persistent shell. On next container boot, `/start.sh` should auto-discover and launch it. For development, run `cd mini-services/ai-service && bun run dev` in a dedicated terminal.
+2. **"1 Issue" badge** — Next.js dev tools indicator (not a real app bug), visible only in development mode.
+3. **Subject colors appear grayscale** — Seed data uses `oklch(L 0 H)` (chroma=0) for subject colors. This is a pre-existing design choice. The new GoalTracker widget uses `oklch(0.78 0 65)` (Physics identity color with chroma) — a more vivid example.
+4. **FlashcardReview goal state is local** — The GoalTracker's checkbox state and FlashcardReview's review progress are local `useState`, not persisted to the store. This is intentional for Phase B (no datasource behavior). Trigger for promoting to store: a second widget needs to read the same goal state.
+
+#### Architecture — Phase Triggers Not Yet Met
+5. **Phase C (datasource behavior):** GoalTracker and FlashcardReview use local state — they don't need live backend data yet. Trigger: a widget needs to pull from a real backend.
+6. **Phase D (interaction/drag-resize):** No product commitment to rearrangeable dashboard. Trigger: product decision to allow users to rearrange widgets.
+7. **Phase E (PropertyPanel):** No behavior has a second configurable property yet. Trigger: a behavior grows multiple configurable properties.
+8. **Phase G (store split):** Only one domain store exists. Trigger: auth/login is implemented.
+
+#### Recommended Next Steps (Priority Order)
+1. **Persistent AI service** — Add the AI service to `/start.sh` or a process manager so it auto-starts on container boot and survives bash session ends.
+2. **Goal/flashcard state to store** — If goal progress should persist across reloads, promote GoalTracker state to the delta store (it's already persisted via the store's localStorage).
+3. **More flashcard decks** — Add subject-specific flashcard decks in the seed data, and a "due for review" scheduler based on `studySessions`.
+4. **Onboarding flow** — The store has an `onboarded` flag but no onboarding UI. Build a multi-step welcome flow.
+5. **Mobile responsiveness audit** — The new GoalTracker and FlashcardReview widgets should be tested on mobile viewports.
+6. **Phase C trigger** — When the first widget needs live backend data (e.g., a "recent doubts" widget pulling from a real doubts API), introduce the `datasource` behavior.
+
+---
+
+Task ID: R5-A
+Agent: frontend-styling-expert
+Task: Build a multi-step OnboardingFlow component for Project Delta — a NEW feature wiring the existing `onboarded` flag / `setOnboarded` action to a 4-step welcome/setup UI (Welcome → Profile → Theme → Finish). The store already had the flag; there was no onboarding UI.
+
+Work Log:
+- Read worklog Rounds 1-4 and the store (`src/lib/store/delta.ts`), `delta-utils.ts` (`cn`), `globals.css` (`glass-strong` definition), `Spotlight.tsx` + `ShortcutsHelp.tsx` (existing AnimatePresence/dialog patterns to match), and `AppShell.tsx` (boot splash z-[200] context — onboarding renders after splash, so persisted `onboarded` is already rehydrated).
+- Created NEW file `src/lib/shell/OnboardingFlow.tsx` (430 lines, 'use client', named export `OnboardingFlow`). No other files touched. AppShell integration deferred to main thread per task constraints.
+- Implementation highlights:
+  - Returns `null` when `onboarded === true` (early return after hooks).
+  - Full-screen overlay: `fixed inset-0 z-[150] grid place-items-center p-4`, backdrop `bg-background/80 backdrop-blur-md` on a separate absolute layer.
+  - Modal card: `glass-strong rounded-3xl max-w-lg p-8 border border-white/[0.06] shadow-2xl`, animated in with Framer Motion (`scale: 0.95 → 1`, `y: 8 → 0`, `opacity`, ease `[0.22, 1, 0.36, 1]`, 0.3s).
+  - 4 steps via `AnimatePresence mode="wait" initial={false}` keyed on `step`: enter `{ x: 40, opacity: 0 }`, exit `{ x: -40, opacity: 0 }`, duration 0.3, same ease. `initial={false}` avoids double-animation with the modal entrance on first mount.
+  - Step 1 Welcome: `<Triangle className="size-16 text-primary fill-primary" />` (exact class per spec), "Welcome to Project Delta" h2, subtitle "Your spatial learning OS for JEE 2026", Sparkles badge "4 quick steps · about 30 seconds". "Get started" = the Next button.
+  - Step 2 Profile: name input (ref + autofocus via useEffect with 80ms timeout so AnimatePresence has mounted it), exam `<select>` with the 4 specified options, bio textarea (`min-h-[80px] resize-none`). All prefilled from `profile` and call `setProfile({...})` on change. Next disabled when `name.trim()` is empty.
+  - Step 3 Theme: `grid grid-cols-3 gap-3` of buttons (Dark/Light/System with Moon/Sun/Monitor). Selected card → `border-primary bg-primary/5` + icon/label `text-primary`; unselected → `border-border hover:border-primary/40`. Calls `setTheme(...)` on click, does NOT auto-advance (user clicks Next). Each card has `aria-label` + `aria-pressed`.
+  - Step 4 Finish: Check icon in `bg-primary/10` circle, "You're all set!" heading, summary card (Name / Exam / Theme) using a small `SummaryRow` helper with the matching theme icon. "Start studying" button calls `setOnboarded(true)`.
+  - Top progress: 4px (`h-1`) rounded-full track `bg-white/5` with `bg-primary` fill animated via `motion.div` `animate={{ width: \`${(step/4)*100}%\` }}`. Includes `role="progressbar"` + aria-valuemin/max/now and a "Step X of 4" / "N steps left" caption.
+  - Footer: Back (disabled on step 1, `text-muted-foreground` → hover `text-foreground`), spacer, Next (primary pill `bg-primary text-primary-foreground rounded-full px-6 py-2.5 text-sm font-semibold hover:opacity-90`) on steps 1-3, "Start studying" (Sparkles + label) on step 4. Disabled Next uses `opacity-40 cursor-not-allowed`.
+  - "Skip onboarding →" text link in bottom-right (`text-[0.7rem] text-muted-foreground/60 hover:text-muted-foreground`) calls `setOnboarded(true)` directly — sits below the nav row so it never overlaps Next.
+  - Accessibility: modal card has `role="dialog" aria-modal="true" aria-label="Project Delta onboarding"`. NO Escape handler anywhere (user must finish or Skip — per spec). Theme cards have `aria-label` + `aria-pressed`. Inputs are wrapped in `<label>` with visible `<FieldLabel>` text.
+  - Color discipline: only `var(--token)`-based classes (`text-primary`, `bg-primary`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-background`). No hardcoded oklch literals in the new file.
+  - `prefers-reduced-motion`: no `repeat: Infinity` animations used; Framer Motion auto-degrades transitions. Project's global `@media (prefers-reduced-motion: reduce)` block in globals.css covers keyframe-based classes.
+  - TypeScript strict: typed `ThemeOption` interface, `EXAM_OPTIONS` as const tuple, `EASE` typed as `[number, number, number, number]`, store selectors use the `useDelta((s) => ...)` selector form to minimize re-renders.
+- Verification: `cd /home/z/my-project && bun run lint 2>&1 | tail -20` → clean (eslint exits 0, no errors/warnings). Also ran `npx tsc --noEmit` and grepped for OnboardingFlow — no type errors in the new file. File is 430 lines.
+
+Stage Summary: The OnboardingFlow component is complete and lint-clean. It is a self-contained `'use client'` named export in `src/lib/shell/OnboardingFlow.tsx` that the main thread can drop into AppShell (rendered after the boot splash, alongside/above the main shell). It consumes the existing store API (`onboarded`, `setOnboarded`, `profile`, `setProfile`, `theme`, `setTheme`) without any store changes. All styling uses the project's token system and existing `glass-strong` utility, matching the visual language of Spotlight/ShortcutsHelp. The 4-step flow has slide/fade transitions, a top progress bar, Back/Next navigation with validation (name required on step 2), a Skip link, and full a11y attributes (dialog role, aria-modal, progressbar role, aria-pressed on theme cards, no Escape-to-close). Ready for AppShell integration by the main thread.
+
+---
+
+## Round 5 — QA-Driven Bug Fixes, Onboarding Flow, Widget State Persistence, New Profile Feature
+
+### Task ID: R5 (main thread) + R5-A (subagent)
+### Agent: Z.ai Code (main) + frontend-styling-expert
+
+### Current Project Status (start of Round 5)
+
+Project Delta was stable at the end of Round 4 (Phase B, 11 widget types, AI backend + localStorage persistence working). This round began with a full agent-browser QA pass across all 12 pages, which surfaced one critical systemic bug (floating footer) plus several polish opportunities. No runtime errors or test failures were present at start — `bun run lint` was clean and all pages returned HTTP 200.
+
+**QA method:** agent-browser opened each of the 12 pages, captured screenshots, and a vision-based QA subagent produced a per-page report flagging layout/contrast/truncation issues. The single highest-impact systemic bug was the **floating footer**: the `<footer>` used `mt-auto` but its parent scroll container was not a `flex flex-col`, so `mt-auto` had no effect — the footer floated mid-screen on short pages instead of pinning to the viewport bottom.
+
+---
+
+### What Was Done This Round
+
+#### 1. Sticky Footer Fix (CRITICAL systemic bug)
+- **File:** `src/lib/shell/AppShell.tsx`
+- **Problem:** The scroll container was `absolute top-24 ... overflow-y-auto` with two children: an animated `motion.div` (page) and a `<footer>` with `mt-auto`. Because the parent was not `flex flex-col`, `mt-auto` did nothing — on short pages the footer floated in the middle of the viewport; on tall pages it sometimes clipped.
+- **Fix:** Wrapped both children in `<div className="min-h-full flex flex-col">`, gave the page `motion.div` `className="flex-1"`, and kept `mt-auto shrink-0` on the footer. Now: short pages pin the footer to the viewport bottom; tall pages push the footer to the end of the scrollable content.
+- **Verified:** agent-browser measured `footerBottom === window.innerHeight` on a short page (Tests: 577===577, no scroll) and confirmed the footer scrolls with content on a tall page (Syllabus: footerTop=1426 at scrollTop=0, footerBottom=577 when scrolled to bottom — flush, no overlap).
+
+#### 2. R5-A: Onboarding Flow (NEW FEATURE — subagent)
+- **File:** `src/lib/shell/OnboardingFlow.tsx` (NEW, 430 LOC, created by frontend-styling-expert subagent)
+- **What:** A 4-step welcome modal (Welcome → Profile setup → Theme choice → Finish) that reads the existing `onboarded` store flag and self-gates (renders `null` when `onboarded === true`). Uses Framer Motion step transitions, a progress bar, autofocus on the name input, validation (Next disabled when name empty), a "Skip onboarding →" link, and full a11y (`role="dialog"`, `aria-modal`, progressbar aria-values). Token-disciplined (no hardcoded oklch literals).
+- **Integration:** AppShell renders `<OnboardingFlow />` after the boot splash completes (so the persisted store has rehydrated). The component self-gates on `onboarded`.
+- **Replay:** A "Replay onboarding" button was added to Settings (see below) so the flow is reachable for demo/testing — it calls `setOnboarded(false)`.
+- **Verified:** agent-browser stepped through all 4 steps end-to-end (Welcome → Profile input present → Theme Dark/Light/System present → Finish "Start studying" → dialog closes). Each step transition worked; the dialog closed correctly on completion.
+
+#### 3. GoalTracker + FlashcardReview State Persistence (REAL improvement)
+- **Files:** `src/lib/store/delta.ts`, `src/lib/widgets/kinds/goalTracker.tsx`, `src/lib/widgets/kinds/flashcardReview.tsx`, `src/lib/pages/HomePage.tsx`
+- **Problem (from Round 4 worklog):** GoalTracker checkboxes and FlashcardReview progress used local `useState` — toggling a goal or reviewing a card was lost on page reload.
+- **Fix:** Promoted both to the persisted delta store.
+  - Added `goals: Goal[]` and `flashcardProgress: FlashcardProgress` to store state + `partialize` (so they survive reloads via localStorage).
+  - Added store actions: `toggleGoal`, `addGoal`, `removeGoal`, `recordFlashcardReview`, `resetFlashcardProgress`.
+  - GoalTracker widget now reads `goals` from the store and calls `toggleGoal`/`addGoal`/`removeGoal` directly (like StudyTimer already does). Added a per-row delete button (X icon, visible on hover).
+  - FlashcardReview widget records each review to the store via `recordFlashcardReview(cardId, got)` and displays an "all-time: X✓ Y✗" stat line (persisted). Session-level progress stays local (intentional — you review the deck fresh each time).
+  - HomePage's `dataFor` no longer passes hardcoded goals to GoalTracker (the widget reads them from the store); it only passes the weekly-hours context for the progress ring.

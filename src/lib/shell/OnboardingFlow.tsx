@@ -111,7 +111,7 @@ function SummaryRow({
 
 export function OnboardingFlow() {
   const onboarded = useDelta((s) => s.onboarded);
-  const setOnboarded = useDelta((s) => s.setOnboarded);
+  const completeOnboarding = useDelta((s) => s.completeOnboarding);
   const profile = useDelta((s) => s.profile);
   const setProfile = useDelta((s) => s.setProfile);
   const theme = useDelta((s) => s.theme);
@@ -139,8 +139,12 @@ export function OnboardingFlow() {
   const handleBack = () => {
     if (step > 1) setStep((s) => s - 1);
   };
-  const handleFinish = () => setOnboarded(true);
-  const handleSkip = () => setOnboarded(true);
+  // Round 7 — finish seeds exam-specific starter goals + note via
+  // completeOnboarding() rather than a bare setOnboarded(true). The
+  // action is idempotent (no duplicate labels / notes) so replaying
+  // onboarding from Settings will not stack duplicates.
+  const handleFinish = () => completeOnboarding();
+  const handleSkip = () => completeOnboarding();
 
   const progressPct = (step / TOTAL_STEPS) * 100;
 

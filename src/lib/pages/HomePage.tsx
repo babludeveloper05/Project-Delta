@@ -31,6 +31,8 @@ import {
   LEADERBOARD,
   WEEKLY_ACTIVITY,
   SUBJECT_DISTRIBUTION,
+  FLASHCARD_DECKS,
+  SUBJECT_MASTERY,
 } from '@/lib/data/seed';
 
 /* ------------------------------------------------------------------ */
@@ -121,38 +123,30 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
     }
 
     case 'flashcardReview': {
+      // Round 7 — multi-deck system. Pass deck metadata + per-deck cards.
       return {
-        dueCount: 12,
-        cards: [
-          {
-            id: 'fc1',
-            front: 'State Newton\'s second law of motion.',
-            back: 'F = ma — the net force on an object equals its mass times its acceleration.',
-            subject: 'Physics',
-            color: 'oklch(0.78 0 65)',
-          },
-          {
-            id: 'fc2',
-            front: 'What is the formula for the moment of inertia of a solid cylinder?',
-            back: 'I = ½mr² (about its central axis).',
-            subject: 'Physics',
-            color: 'oklch(0.78 0 65)',
-          },
-          {
-            id: 'fc3',
-            front: 'Define a limiting reagent.',
-            back: 'The reactant that is completely consumed first in a chemical reaction, limiting the amount of product formed.',
-            subject: 'Chemistry',
-            color: 'oklch(0.72 0 160)',
-          },
-          {
-            id: 'fc4',
-            front: 'State Bayes\' theorem.',
-            back: 'P(A|B) = [P(B|A) · P(A)] / P(B)',
-            subject: 'Math',
-            color: 'oklch(0.8 0 300)',
-          },
-        ],
+        decks: FLASHCARD_DECKS.map((d) => ({
+          id: d.id,
+          name: d.name,
+          subject: d.subject,
+          color: d.color,
+          description: d.description,
+        })),
+        cardsByDeck: Object.fromEntries(
+          FLASHCARD_DECKS.map((d) => [d.id, d.cards]),
+        ),
+      };
+    }
+
+    case 'subjectMastery': {
+      const dimensions = SUBJECT_MASTERY[0]?.scores.map((s) => s.dimension) ?? [];
+      return {
+        slices: SUBJECT_MASTERY.map((s) => ({
+          subject: s.subject,
+          color: s.color,
+          scores: s.scores,
+        })),
+        dimensions,
       };
     }
 
@@ -240,7 +234,7 @@ export function HomePage() {
             <div className="flex items-center gap-4 relative z-10">
               <Avatar name={profile.name} size={14} color={profile.avatarColor} ring />
               <div>
-                <h1 className="text-2xl font-bold text-foreground">
+                <h1 className="text-2xl font-bold delta-text-gradient">
                   {greeting()}, {firstName}
                 </h1>
                 <p className="text-sm text-muted-foreground mt-0.5">
@@ -327,16 +321,17 @@ export function HomePage() {
           <motion.div variants={itemVariants}>
             <SectionTitle title="Quick Launch" subtitle="Jump to any section" />
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mt-4">
-              {QUICK_LAUNCH.map((q) => (
+              {QUICK_LAUNCH.map((q, i) => (
                 <button
                   key={q.tab}
                   type="button"
                   onClick={() => setTab(q.tab)}
                   className={cn(
-                    'delta-focusable flex flex-col items-center gap-2 p-4 rounded-2xl',
-                    'transition-all duration-200 hover:-translate-y-0.5 hover:ring-1 hover:ring-white/5 active:scale-[0.98]',
+                    'delta-focusable delta-card-press delta-lit-edge delta-fade-in-up',
+                    'flex flex-col items-center gap-2 p-4 rounded-2xl',
+                    'transition-all duration-200 hover:-translate-y-0.5 hover:ring-1 hover:ring-white/5',
                   )}
-                  style={{ backgroundColor: tint(q.color, 0.13) }}
+                  style={{ backgroundColor: tint(q.color, 0.13), ['--di' as any]: i }}
                 >
                   <span style={{ color: q.color }}>{q.icon}</span>
                   <span className="text-xs font-medium text-foreground">{q.label}</span>
