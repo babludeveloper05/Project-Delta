@@ -9,6 +9,8 @@ import {
   Calendar,
   Target,
   TrendingUp,
+  Award,
+  Zap,
 } from 'lucide-react';
 import {
   HEATMAP,
@@ -40,20 +42,28 @@ const itemVariants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
-const HEATMAP_COLORS = [
-  'bg-white/[0.03]',   // 0
-  'bg-primary/20',     // 1
-  'bg-primary/40',     // 2
-  'bg-primary/60',     // 3
-  'bg-primary/90',     // 4
+const HEATMAP_LEVELS = [
+  { bg: 'bg-white/[0.03]', label: '0' },
+  { bg: 'bg-primary/20', label: '1' },
+  { bg: 'bg-primary/40', label: '2' },
+  { bg: 'bg-primary/60', label: '3' },
+  { bg: 'bg-primary/90', label: '4' },
 ];
+
+const SUBJECT_COLORS: Record<string, string> = {
+  Physics: 'oklch(0.78 0 65)',
+  Chemistry: 'oklch(0.72 0 160)',
+  Math: 'oklch(0.8 0 300)',
+};
+
+const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 /* ------------------------------------------------------------------ */
 /*  AnalyticsPage                                                      */
 /* ------------------------------------------------------------------ */
 
 export function AnalyticsPage() {
-  const { streak, xp } = useDelta();
+  const { streak, xp, quizAttempts } = useDelta();
 
   const totalMinutes = useMemo(
     () => WEEKLY_ACTIVITY.reduce((s, d) => s + d.minutes, 0),
@@ -68,26 +78,37 @@ export function AnalyticsPage() {
   // Heatmap: show last 4 weeks (4 rows × 7 columns)
   const recentHeatmap = HEATMAP.slice(-4);
 
+  // Quiz stats
+  const totalQuestions = quizAttempts.reduce((s, a) => s + a.total, 0);
+  const totalCorrect = quizAttempts.reduce((s, a) => s + a.score, 0);
+  const accuracy = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
+
+  // Best subject from weakness radar
+  const sortedWeakness = [...WEAKNESS_RADAR].sort((a, b) => a.score - b.score);
+  const weakest = sortedWeakness[0];
+  const strongest = sortedWeakness[sortedWeakness.length - 1];
+
   return (
     <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
       <motion.div
         variants={containerVariants}
         initial="hidden"
         animate="show"
-        className="space-y-8"
+        className="space-y-6"
       >
         {/* ── Page header ────────────────────────── */}
         <motion.div variants={itemVariants}>
           <SectionTitle
             title="Analytics"
-            subtitle="Understand your study patterns"
+            subtitle="Understand your study patterns and performance"
             icon={<BarChart3 className="size-5" />}
           />
         </motion.div>
 
         {/* ── Study time overview ─────────────────── */}
         <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <GlassCard className="p-4">
+          <GlassCard className="p-4 relative overflow-hidden">
+            <div className="absolute -right-4 -top-4 size-16 rounded-full opacity-15" style={{ background: 'radial-gradient(circle, var(--primary), transparent 70%)' }} />
             <Stat
               label="Total hours"
               value={totalHours}
@@ -105,158 +126,282 @@ export function AnalyticsPage() {
           <GlassCard className="p-4">
             <Stat
               label="Streak"
-              value={streak}
+              value={`${streak}`}
               delta="days"
               icon={<Flame className="size-3.5" />}
             />
           </GlassCard>
           <GlassCard className="p-4">
             <Stat
-              label="Total XP"
-              value={xp.toLocaleString()}
-              icon={<TrendingUp className="size-3.5" />}
+              label="Accuracy"
+              value={`${accuracy}%`}
+              icon={<Target className="size-3.5" />}
             />
           </GlassCard>
         </motion.div>
 
-        {/* ── Weekly activity bar chart ───────────── */}
-        <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Weekly Activity</h3>
-              <Badge variant="default" size="sm">This week</Badge>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* ── Weekly activity bar chart ───────────── */}
+          <motion.div variants={itemVariants} className="lg:col-span-2">
+            <GlassCard className="p-6 space-y-5 h-full">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="grid place-items-center size-7 rounded-lg bg-primary/15 text-primary">
+                    <BarChart3 className="size-3.5" />
+                  </span>
+                  <h3 className="text-sm font-semibold text-foreground">Weekly Activity</h3>
+                </div>
+                <Badge variant="default" size="sm">This week</Badge>
+              </div>
 
-            <div className="flex items-end gap-3 h-40">
-              {WEEKLY_ACTIVITY.map((d) => {
-                const pct = (d.minutes / maxMinutes) * 100;
-                return (
-                  <div key={d.day} className="flex-1 flex flex-col items-center gap-2">
-                    <span className="text-[0.6rem] text-muted-foreground tabular-nums">
-                      {d.minutes}m
-                    </span>
-                    <div className="w-full relative" style={{ height: '100%' }}>
-                      <div
-                        className="absolute bottom-0 w-full rounded-t-md bg-primary/30 transition-all duration-500"
-                        style={{ height: `${pct}%` }}
-                      >
-                        <div className="absolute inset-x-0 bottom-0 h-1/2 rounded-t-md bg-primary/70" />
+              {/* Bar chart */}
+              <div className="flex items-end gap-2 sm:gap-3 h-44 pt-4">
+                {WEEKLY_ACTIVITY.map((d, i) => {
+                  const pct = maxMinutes > 0 ? (d.minutes / maxMinutes) * 100 : 0;
+                  const isToday = i === WEEKLY_ACTIVITY.length - 1;
+                  return (
+                    <div key={d.day} className="flex-1 h-full flex flex-col items-center gap-2 group">
+                      <span className="text-[0.6rem] text-muted-foreground tabular-nums opacity-0 group-hover:opacity-100 transition-opacity h-4">
+                        {d.minutes}m
+                      </span>
+                      <div className="w-full relative flex-1">
+                        <motion.div
+                          initial={{ height: 0 }}
+                          animate={{ height: `${pct}%` }}
+                          transition={{ duration: 0.6, delay: 0.2 + i * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute bottom-0 w-full rounded-t-lg overflow-hidden"
+                          style={{
+                            background: isToday
+                              ? 'linear-gradient(180deg, var(--primary), oklch(0.62 0 52))'
+                              : 'linear-gradient(180deg, oklch(0.78 0 65 / 0.5), oklch(0.62 0 52 / 0.3))',
+                            boxShadow: isToday ? '0 0 16px -2px oklch(0.78 0 65 / 0.5)' : 'none',
+                          }}
+                        >
+                          {/* Inner highlight */}
+                          <div className="absolute inset-x-0 top-0 h-1/3 bg-white/10" />
+                        </motion.div>
+                      </div>
+                      <span className={cn(
+                        'text-[0.6rem] font-medium h-4',
+                        isToday ? 'text-primary' : 'text-muted-foreground',
+                      )}>
+                        {d.day}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </GlassCard>
+          </motion.div>
+
+          {/* ── Quick insights ─────────────────────── */}
+          <motion.div variants={itemVariants}>
+            <GlassCard className="p-6 space-y-4 h-full">
+              <div className="flex items-center gap-2">
+                <span className="grid place-items-center size-7 rounded-lg bg-primary/15 text-primary">
+                  <Zap className="size-3.5" />
+                </span>
+                <h3 className="text-sm font-semibold text-foreground">Insights</h3>
+              </div>
+
+              <div className="space-y-3">
+                {/* Strongest subject */}
+                <div className="rounded-xl p-3 bg-white/[0.03] border border-border/40">
+                  <div className="flex items-center gap-2 mb-1">
+                    <Award className="size-3.5 text-success" />
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Strongest</span>
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">{strongest.subject}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{Math.round(strongest.score * 100)}% mastery</p>
+                </div>
+
+                {/* Weakest subject */}
+                <div className="rounded-xl p-3 bg-white/[0.03] border border-border/40">
+                  <div className="flex items-center gap-2 mb-1">
+                    <Target className="size-3.5 text-warning" />
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Focus area</span>
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">{weakest.subject}</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{Math.round(weakest.score * 100)}% mastery — needs work</p>
+                </div>
+
+                {/* XP trend */}
+                <div className="rounded-xl p-3 bg-white/[0.03] border border-border/40">
+                  <div className="flex items-center gap-2 mb-1">
+                    <TrendingUp className="size-3.5 text-primary" />
+                    <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">XP earned</span>
+                  </div>
+                  <p className="text-sm font-semibold text-foreground">{xp.toLocaleString()} XP</p>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">+320 today</p>
+                </div>
+              </div>
+            </GlassCard>
+          </motion.div>
+        </div>
+
+        {/* ── Subject distribution + Weakness radar ─ */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Subject distribution */}
+          <motion.div variants={itemVariants}>
+            <GlassCard className="p-6 space-y-4">
+              <div className="flex items-center gap-2">
+                <span className="grid place-items-center size-7 rounded-lg bg-primary/15 text-primary">
+                  <BarChart3 className="size-3.5" />
+                </span>
+                <h3 className="text-sm font-semibold text-foreground">Subject Distribution</h3>
+              </div>
+
+              {/* Stacked bar */}
+              <div className="flex h-3 rounded-full overflow-hidden">
+                {SUBJECT_DISTRIBUTION.map((s) => {
+                  const total = SUBJECT_DISTRIBUTION.reduce((sum, x) => sum + x.value, 0);
+                  const widthPct = (s.value / total) * 100;
+                  return (
+                    <div
+                      key={s.name}
+                      className="h-full transition-all duration-500"
+                      style={{ width: `${widthPct}%`, backgroundColor: s.color }}
+                      title={`${s.name}: ${s.value}h`}
+                    />
+                  );
+                })}
+              </div>
+
+              {/* Legend with bars */}
+              <div className="space-y-3 pt-2">
+                {SUBJECT_DISTRIBUTION.map((s) => {
+                  const maxVal = Math.max(...SUBJECT_DISTRIBUTION.map((x) => x.value));
+                  const pct = (s.value / maxVal) * 100;
+                  return (
+                    <div key={s.name} className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="size-2.5 rounded-sm" style={{ background: s.color }} />
+                          <span className="text-sm text-foreground">{s.name}</span>
+                        </div>
+                        <span className="text-xs font-semibold text-foreground tabular-nums">{s.value}h</span>
+                      </div>
+                      <div className="w-full h-1.5 rounded-full bg-white/[0.06] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{ width: `${pct}%`, backgroundColor: s.color }}
+                        />
                       </div>
                     </div>
-                    <span className="text-[0.6rem] text-muted-foreground">{d.day}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </GlassCard>
-        </motion.div>
+                  );
+                })}
+              </div>
+            </GlassCard>
+          </motion.div>
 
-        {/* ── Subject distribution ────────────────── */}
-        <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Subject Distribution</h3>
-            <div className="space-y-3">
-              {SUBJECT_DISTRIBUTION.map((s) => {
-                const maxVal = Math.max(...SUBJECT_DISTRIBUTION.map((x) => x.value));
-                const pct = (s.value / maxVal) * 100;
-                return (
-                  <div key={s.name} className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-foreground">{s.name}</span>
-                      <span className="text-xs text-muted-foreground tabular-nums">{s.value}h</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-500"
-                        style={{ width: `${pct}%`, backgroundColor: s.color }}
+          {/* Weakness radar */}
+          <motion.div variants={itemVariants}>
+            <GlassCard className="p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="grid place-items-center size-7 rounded-lg bg-primary/15 text-primary">
+                    <Target className="size-3.5" />
+                  </span>
+                  <h3 className="text-sm font-semibold text-foreground">Mastery by Subject</h3>
+                </div>
+                <Badge variant="warning" size="sm">Needs attention</Badge>
+              </div>
+
+              <div className="space-y-4">
+                {sortedWeakness.map((w) => {
+                  const color = w.score >= 0.8 ? 'oklch(0.72 0 160)' : w.score >= 0.6 ? 'oklch(0.8 0 75)' : 'oklch(0.7 0 25)';
+                  return (
+                    <div key={w.subject} className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-foreground font-medium">{w.subject}</span>
+                        <span
+                          className="text-xs font-bold tabular-nums"
+                          style={{ color }}
+                        >
+                          {Math.round(w.score * 100)}%
+                        </span>
+                      </div>
+                      <ProgressBar
+                        value={w.score}
+                        height={6}
+                        color={color}
                       />
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          </GlassCard>
-        </motion.div>
-
-        {/* ── Weakness radar (text-based) ─────────── */}
-        <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Target className="size-4 text-primary" />
-                Weakness Radar
-              </h3>
-              <Badge variant="warning" size="sm">Needs attention</Badge>
-            </div>
-            <div className="space-y-3">
-              {WEAKNESS_RADAR.sort((a, b) => a.score - b.score).map((w) => (
-                <div key={w.subject} className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-foreground">{w.subject}</span>
-                    <span
-                      className={cn(
-                        'text-xs font-semibold tabular-nums',
-                        w.score >= 0.8 ? 'text-success' :
-                        w.score >= 0.6 ? 'text-warning' :
-                        'text-destructive',
-                      )}
-                    >
-                      {Math.round(w.score * 100)}%
-                    </span>
-                  </div>
-                  <ProgressBar
-                    value={w.score}
-                    height={5}
-                    color={
-                      w.score >= 0.8 ? 'bg-success' :
-                      w.score >= 0.6 ? 'bg-warning' :
-                      'bg-destructive'
-                    }
-                  />
-                </div>
-              ))}
-            </div>
-          </GlassCard>
-        </motion.div>
+                  );
+                })}
+              </div>
+            </GlassCard>
+          </motion.div>
+        </div>
 
         {/* ── Heatmap ─────────────────────────────── */}
         <motion.div variants={itemVariants}>
           <GlassCard className="p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Study Heatmap</h3>
+              <div className="flex items-center gap-2">
+                <span className="grid place-items-center size-7 rounded-lg bg-primary/15 text-primary">
+                  <Calendar className="size-3.5" />
+                </span>
+                <h3 className="text-sm font-semibold text-foreground">Study Heatmap</h3>
+              </div>
               <div className="flex items-center gap-1.5">
                 <span className="text-[0.6rem] text-muted-foreground">Less</span>
-                {HEATMAP_COLORS.map((c, i) => (
-                  <span key={i} className={cn('size-3 rounded-sm', c)} />
+                {HEATMAP_LEVELS.map((lvl, i) => (
+                  <span key={i} className={cn('size-3 rounded-sm', lvl.bg)} />
                 ))}
                 <span className="text-[0.6rem] text-muted-foreground">More</span>
               </div>
             </div>
 
-            <div className="space-y-1">
-              {recentHeatmap.map((week, wi) => (
-                <div key={wi} className="flex gap-1">
-                  {week.map((val, di) => (
-                    <span
-                      key={di}
-                      className={cn(
-                        'flex-1 aspect-square rounded-sm min-w-4',
-                        HEATMAP_COLORS[val] ?? HEATMAP_COLORS[0],
-                      )}
-                      title={`Intensity: ${val}`}
-                    />
-                  ))}
-                </div>
-              ))}
+            <div className="flex gap-3">
+              {/* Day labels column */}
+              <div className="flex flex-col gap-1 pt-0">
+                {DAYS.map((d, i) => (
+                  <span key={i} className="text-[0.55rem] text-muted-foreground/60 h-6 flex items-center">
+                    {i % 2 === 0 ? d : ''}
+                  </span>
+                ))}
+              </div>
+
+              {/* Heatmap grid */}
+              <div className="flex-1 space-y-1">
+                {recentHeatmap.map((week, wi) => (
+                  <div key={wi} className="flex gap-1">
+                    {week.map((val, di) => (
+                      <span
+                        key={di}
+                        className={cn(
+                          'flex-1 aspect-square rounded-sm min-w-4 transition-transform hover:scale-110 cursor-default',
+                          HEATMAP_LEVELS[val]?.bg ?? HEATMAP_LEVELS[0].bg,
+                        )}
+                        title={`Week ${wi + 1}, ${DAYS[di]}: intensity ${val}`}
+                      />
+                    ))}
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {/* Day labels */}
-            <div className="flex gap-1">
-              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+            {/* Bottom day labels */}
+            <div className="flex gap-1 pl-7">
+              {DAYS.map((d, i) => (
                 <span key={i} className="flex-1 text-center text-[0.55rem] text-muted-foreground">
                   {d}
                 </span>
               ))}
+            </div>
+
+            {/* Summary */}
+            <div className="flex items-center justify-between pt-2 border-t border-border/40 text-xs">
+              <span className="text-muted-foreground">
+                <span className="text-foreground font-semibold">28 days</span> tracked
+              </span>
+              <span className="text-muted-foreground">
+                <span className="text-foreground font-semibold">
+                  {recentHeatmap.flat().filter((v) => v > 0).length}
+                </span>{' '}
+                active days
+              </span>
             </div>
           </GlassCard>
         </motion.div>

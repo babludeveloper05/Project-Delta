@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   Settings,
@@ -10,7 +10,12 @@ import {
   Pencil,
   GripVertical,
   Info,
-  ChevronRight,
+  ChevronUp,
+  ChevronDown,
+  Bell,
+  Clock,
+  Zap,
+  RotateCcw,
 } from 'lucide-react';
 import { useDelta, type ThemeMode, type TabId, TAB_ORDER, ALL_TAB_LABELS } from '@/lib/store/delta';
 import { cn } from '@/lib/delta-utils';
@@ -37,11 +42,37 @@ const itemVariants = {
   show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
-const THEME_OPTIONS: { value: ThemeMode; label: string; icon: React.ReactNode }[] = [
-  { value: 'dark', label: 'Dark', icon: <Moon className="size-4" /> },
-  { value: 'light', label: 'Light', icon: <Sun className="size-4" /> },
-  { value: 'system', label: 'System', icon: <Monitor className="size-4" /> },
+const THEME_OPTIONS: { value: ThemeMode; label: string; icon: React.ReactNode; desc: string }[] = [
+  { value: 'dark', label: 'Dark', icon: <Moon className="size-5" />, desc: 'Easy on the eyes' },
+  { value: 'light', label: 'Light', icon: <Sun className="size-5" />, desc: 'Bright & clear' },
+  { value: 'system', label: 'System', icon: <Monitor className="size-5" />, desc: 'Follow OS' },
 ];
+
+/* ------------------------------------------------------------------ */
+/*  Toggle switch (reusable)                                           */
+/* ------------------------------------------------------------------ */
+
+function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onChange}
+      className={cn(
+        'w-10 h-[22px] rounded-full transition-colors relative shrink-0 delta-focusable',
+        checked ? 'bg-primary' : 'bg-white/10',
+      )}
+    >
+      <span
+        className={cn(
+          'absolute top-[3px] size-4 rounded-full bg-white shadow-sm transition-transform duration-200',
+          checked ? 'translate-x-[22px]' : 'translate-x-[3px]',
+        )}
+      />
+    </button>
+  );
+}
 
 /* ------------------------------------------------------------------ */
 /*  SettingsPage                                                       */
@@ -58,6 +89,39 @@ export function SettingsPage() {
 
   // Local tabs ordering (clone from store)
   const [localTabs, setLocalTabs] = useState<TabId[]>(enabledTabs);
+  const [tabsChanged, setTabsChanged] = useState(false);
+
+  // Notification preferences (local state)
+  const [notifPrefs, setNotifPrefs] = useState({
+    liveSessions: true,
+    newDoubts: true,
+    achievements: true,
+    weeklyReport: false,
+    studyReminders: true,
+  });
+
+  // Study preferences (local state)
+  const [studyPrefs, setStudyPrefs] = useState({
+    autoPlayVideos: false,
+    showTimer: true,
+    reducedMotion: false,
+    soundEffects: true,
+  });
+
+  // ── Apply theme to <html> element ────────────────────
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else if (theme === 'light') {
+      root.classList.remove('dark');
+    } else {
+      // system
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (prefersDark) root.classList.add('dark');
+      else root.classList.remove('dark');
+    }
+  }, [theme]);
 
   function handleSaveProfile() {
     setProfile({ name: editName, bio: editBio });
@@ -71,10 +135,20 @@ export function SettingsPage() {
         : [...prev, tab];
       return next;
     });
+    setTabsChanged(true);
   }
 
   function applyTabs() {
+    // Ensure at least one tab is enabled
+    if (localTabs.length === 0) return;
     setEnabledTabs(localTabs);
+    setTabsChanged(false);
+  }
+
+  function resetTabs() {
+    setLocalTabs([...TAB_ORDER]);
+    setEnabledTabs([...TAB_ORDER]);
+    setTabsChanged(false);
   }
 
   function moveTab(tab: TabId, direction: -1 | 1) {
@@ -87,6 +161,7 @@ export function SettingsPage() {
       [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
       return next;
     });
+    setTabsChanged(true);
   }
 
   return (
@@ -95,7 +170,7 @@ export function SettingsPage() {
         variants={containerVariants}
         initial="hidden"
         animate="show"
-        className="space-y-8 max-w-2xl mx-auto"
+        className="space-y-6 max-w-3xl mx-auto"
       >
         {/* ── Page header ────────────────────────── */}
         <motion.div variants={itemVariants}>
@@ -109,7 +184,12 @@ export function SettingsPage() {
         {/* ── Theme toggle ───────────────────────── */}
         <motion.div variants={itemVariants}>
           <GlassCard className="p-6 space-y-4">
-            <h3 className="text-sm font-semibold text-foreground">Theme</h3>
+            <div className="flex items-center gap-2">
+              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                <Sun className="size-4" />
+              </span>
+              <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+            </div>
             <div className="grid grid-cols-3 gap-3">
               {THEME_OPTIONS.map((opt) => (
                 <button
@@ -117,14 +197,20 @@ export function SettingsPage() {
                   type="button"
                   onClick={() => setTheme(opt.value)}
                   className={cn(
-                    'delta-focusable flex flex-col items-center gap-2 p-4 rounded-xl border transition-all duration-150',
+                    'delta-focusable flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 group',
                     theme === opt.value
-                      ? 'border-primary bg-primary/10 text-foreground'
-                      : 'border-border bg-white/[0.02] text-muted-foreground hover:border-primary/30 hover:bg-white/5',
+                      ? 'border-primary bg-primary/10 text-foreground elev-1'
+                      : 'border-transparent bg-white/[0.02] text-muted-foreground hover:border-border hover:bg-white/5',
                   )}
                 >
-                  {opt.icon}
-                  <span className="text-xs font-medium">{opt.label}</span>
+                  <span className={cn(
+                    'transition-transform group-hover:scale-110',
+                    theme === opt.value && 'text-primary'
+                  )}>
+                    {opt.icon}
+                  </span>
+                  <span className="text-xs font-semibold">{opt.label}</span>
+                  <span className="text-[10px] text-muted-foreground text-center leading-tight">{opt.desc}</span>
                 </button>
               ))}
             </div>
@@ -135,70 +221,75 @@ export function SettingsPage() {
         <motion.div variants={itemVariants}>
           <GlassCard className="p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Navigation</h3>
-              <GhostButton onClick={applyTabs} className="text-xs">
-                Apply changes
-              </GhostButton>
+              <div className="flex items-center gap-2">
+                <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                  <GripVertical className="size-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold text-foreground">Navigation</h3>
+                  <p className="text-[11px] text-muted-foreground">Reorder and toggle tabs</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {tabsChanged && (
+                  <span className="text-[10px] text-warning flex items-center gap-1">
+                    <span className="size-1.5 rounded-full bg-warning animate-pulse" />
+                    Unsaved
+                  </span>
+                )}
+                <GhostButton onClick={resetTabs} className="text-xs gap-1">
+                  <RotateCcw className="size-3" /> Reset
+                </GhostButton>
+                <PrimaryButton onClick={applyTabs} className="text-xs" disabled={!tabsChanged}>
+                  Apply
+                </PrimaryButton>
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Reorder and toggle tabs in the navigation bar.
-            </p>
 
             <div className="space-y-1">
               {localTabs.map((tab, i) => (
                 <div
                   key={tab}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-white/5 transition-colors"
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white/[0.02] hover:bg-white/5 transition-colors group"
                 >
-                  <GripVertical className="size-3.5 text-muted-foreground/40 shrink-0" />
+                  <GripVertical className="size-3.5 text-muted-foreground/30 shrink-0 group-hover:text-muted-foreground/60 transition-colors" />
 
-                  <span className="text-sm text-foreground flex-1">
+                  <span className="text-sm text-foreground flex-1 font-medium">
                     {ALL_TAB_LABELS[tab]}
                   </span>
 
-                  <div className="flex items-center gap-1">
+                  <span className="text-[10px] text-muted-foreground/50 font-mono">
+                    #{i + 1}
+                  </span>
+
+                  <div className="flex items-center gap-0.5">
                     <IconButton
                       label="Move up"
-                      size={6}
+                      size={7}
                       disabled={i === 0}
                       onClick={() => moveTab(tab, -1)}
                     >
-                      <ChevronRight className="size-3 rotate-180" />
+                      <ChevronUp className="size-3.5" />
                     </IconButton>
                     <IconButton
                       label="Move down"
-                      size={6}
+                      size={7}
                       disabled={i === localTabs.length - 1}
                       onClick={() => moveTab(tab, 1)}
                     >
-                      <ChevronRight className="size-3" />
+                      <ChevronDown className="size-3.5" />
                     </IconButton>
                   </div>
 
-                  {/* Toggle visibility */}
-                  <button
-                    type="button"
-                    onClick={() => toggleTab(tab)}
-                    className={cn(
-                      'w-8 h-4 rounded-full transition-colors relative',
-                      'bg-primary/70',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'absolute top-0.5 size-3 rounded-full bg-white transition-transform',
-                        'translate-x-4',
-                      )}
-                    />
-                  </button>
+                  <ToggleSwitch checked={true} onChange={() => toggleTab(tab)} />
                 </div>
               ))}
             </div>
 
             {/* Show disabled tabs as re-addable */}
             {TAB_ORDER.filter((t) => !localTabs.includes(t)).length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Hidden tabs:</p>
+              <div className="space-y-2 pt-2 border-t border-border/40">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Hidden tabs</p>
                 <div className="flex flex-wrap gap-1.5">
                   {TAB_ORDER.filter((t) => !localTabs.includes(t)).map((tab) => (
                     <GhostButton
@@ -215,18 +306,100 @@ export function SettingsPage() {
           </GlassCard>
         </motion.div>
 
+        {/* ── Notification preferences ───────────── */}
+        <motion.div variants={itemVariants}>
+          <GlassCard className="p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                <Bell className="size-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Notifications</h3>
+                <p className="text-[11px] text-muted-foreground">Choose what to be notified about</p>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              {[
+                { key: 'liveSessions' as const, label: 'Live sessions', desc: 'When a live class starts' },
+                { key: 'newDoubts' as const, label: 'Doubt responses', desc: 'AI tutor replies' },
+                { key: 'achievements' as const, label: 'Achievements', desc: 'When you unlock badges' },
+                { key: 'weeklyReport' as const, label: 'Weekly report', desc: 'Summary every Sunday' },
+                { key: 'studyReminders' as const, label: 'Study reminders', desc: 'Daily at 9 AM' },
+              ].map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-foreground font-medium">{item.label}</p>
+                    <p className="text-[11px] text-muted-foreground">{item.desc}</p>
+                  </div>
+                  <ToggleSwitch
+                    checked={notifPrefs[item.key]}
+                    onChange={() => setNotifPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))}
+                  />
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+        </motion.div>
+
+        {/* ── Study preferences ──────────────────── */}
+        <motion.div variants={itemVariants}>
+          <GlassCard className="p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                <Zap className="size-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Study Preferences</h3>
+                <p className="text-[11px] text-muted-foreground">Tune your learning experience</p>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              {[
+                { key: 'autoPlayVideos' as const, label: 'Auto-play videos', desc: 'Start videos automatically' },
+                { key: 'showTimer' as const, label: 'Show study timer', desc: 'Display timer on dashboard' },
+                { key: 'reducedMotion' as const, label: 'Reduced motion', desc: 'Minimize animations' },
+                { key: 'soundEffects' as const, label: 'Sound effects', desc: 'Audio feedback for actions' },
+              ].map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm text-foreground font-medium">{item.label}</p>
+                    <p className="text-[11px] text-muted-foreground">{item.desc}</p>
+                  </div>
+                  <ToggleSwitch
+                    checked={studyPrefs[item.key]}
+                    onChange={() => setStudyPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))}
+                  />
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+        </motion.div>
+
         {/* ── Profile editing ────────────────────── */}
         <motion.div variants={itemVariants}>
           <GlassCard className="p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-foreground">Profile</h3>
+              <div className="flex items-center gap-2">
+                <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                  <Pencil className="size-4" />
+                </span>
+                <h3 className="text-sm font-semibold text-foreground">Profile</h3>
+              </div>
               {!editing ? (
-                <IconButton label="Edit profile" size={7} onClick={() => setEditing(true)}>
-                  <Pencil className="size-3.5" />
-                </IconButton>
+                <GhostButton onClick={() => setEditing(true)} className="text-xs gap-1">
+                  <Pencil className="size-3" /> Edit
+                </GhostButton>
               ) : (
                 <div className="flex gap-2">
-                  <GhostButton onClick={() => setEditing(false)} className="text-xs">
+                  <GhostButton onClick={() => { setEditing(false); setEditName(profile.name); setEditBio(profile.bio); }} className="text-xs">
                     Cancel
                   </GhostButton>
                   <PrimaryButton onClick={handleSaveProfile} className="text-xs">
@@ -239,37 +412,37 @@ export function SettingsPage() {
             {editing ? (
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs text-muted-foreground block mb-1">Name</label>
+                  <label className="text-xs text-muted-foreground block mb-1.5 font-medium">Name</label>
                   <input
                     type="text"
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2 text-sm text-foreground outline-none focus:border-primary/50"
+                    className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50 transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-muted-foreground block mb-1">Bio</label>
+                  <label className="text-xs text-muted-foreground block mb-1.5 font-medium">Bio</label>
                   <textarea
                     value={editBio}
                     onChange={(e) => setEditBio(e.target.value)}
                     rows={3}
-                    className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2 text-sm text-foreground outline-none resize-none focus:border-primary/50"
+                    className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground outline-none resize-none focus:border-primary/50 transition-colors"
                   />
                 </div>
               </div>
             ) : (
-              <div className="space-y-3">
-                <div>
-                  <p className="text-xs text-muted-foreground">Name</p>
-                  <p className="text-sm text-foreground">{profile.name}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl bg-white/[0.02] px-3 py-2.5">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Name</p>
+                  <p className="text-sm text-foreground mt-0.5">{profile.name}</p>
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Handle</p>
-                  <p className="text-sm text-foreground">{profile.handle}</p>
+                <div className="rounded-xl bg-white/[0.02] px-3 py-2.5">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Handle</p>
+                  <p className="text-sm text-foreground mt-0.5">{profile.handle}</p>
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Bio</p>
-                  <p className="text-sm text-foreground">{profile.bio}</p>
+                <div className="rounded-xl bg-white/[0.02] px-3 py-2.5 col-span-2">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Bio</p>
+                  <p className="text-sm text-foreground mt-0.5">{profile.bio}</p>
                 </div>
               </div>
             )}
@@ -280,35 +453,27 @@ export function SettingsPage() {
         <motion.div variants={itemVariants}>
           <GlassCard className="p-6 space-y-3">
             <div className="flex items-center gap-2">
-              <Info className="size-4 text-primary" />
+              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                <Info className="size-4" />
+              </span>
               <h3 className="text-sm font-semibold text-foreground">About</h3>
             </div>
-            <div className="space-y-2 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between">
-                <span>App version</span>
+            <div className="space-y-2 text-xs">
+              <div className="flex items-center justify-between py-1">
+                <span className="text-muted-foreground">App version</span>
                 <span className="text-foreground font-mono">1.0.0-beta</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span>Framework</span>
+              <div className="flex items-center justify-between py-1">
+                <span className="text-muted-foreground">Framework</span>
                 <span className="text-foreground font-mono">Next.js 16</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span>Demo mode</span>
-                <button
-                  type="button"
-                  onClick={() => setDemoMode(!demoMode)}
-                  className={cn(
-                    'w-8 h-4 rounded-full transition-colors relative',
-                    demoMode ? 'bg-primary' : 'bg-white/10',
-                  )}
-                >
-                  <span
-                    className={cn(
-                      'absolute top-0.5 size-3 rounded-full bg-white transition-transform',
-                      demoMode ? 'translate-x-4' : 'translate-x-0.5',
-                    )}
-                  />
-                </button>
+              <div className="flex items-center justify-between py-1">
+                <span className="text-muted-foreground">Architecture</span>
+                <span className="text-foreground font-mono">Phase B — Node/Behavior</span>
+              </div>
+              <div className="flex items-center justify-between py-1">
+                <span className="text-muted-foreground">Demo mode</span>
+                <ToggleSwitch checked={demoMode} onChange={() => setDemoMode(!demoMode)} />
               </div>
             </div>
           </GlassCard>

@@ -1,11 +1,11 @@
 'use client';
 
-import { cn } from '@/lib/delta-utils';
+import { cn, tint } from '@/lib/delta-utils';
 
 export interface ProgressBarProps {
   /** Progress from 0 to 1 */
   value: number;
-  /** Tailwind color class for the fill (e.g. "bg-primary") */
+  /** CSS color value for the fill (e.g. "var(--primary)", "oklch(0.78 0 65)") */
   color?: string;
   /** Bar height in pixels (default 6) */
   height?: number;
@@ -14,7 +14,7 @@ export interface ProgressBarProps {
 
 export function ProgressBar({
   value,
-  color = 'bg-primary',
+  color = 'var(--primary)',
   height = 6,
   className,
 }: ProgressBarProps) {
@@ -22,7 +22,7 @@ export function ProgressBar({
 
   return (
     <div
-      className={cn('w-full overflow-hidden rounded-full bg-muted', className)}
+      className={cn('w-full overflow-hidden rounded-full bg-white/[0.08]', className)}
       style={{ height }}
       role="progressbar"
       aria-valuenow={Math.round(pct)}
@@ -30,12 +30,12 @@ export function ProgressBar({
       aria-valuemax={100}
     >
       <div
-        className={cn(
-          color,
-          'h-full rounded-full transition-all duration-500 ease-out',
-          'shadow-[0_0_12px_-2px_var(--color-primary)]',
-        )}
-        style={{ width: `${pct}%` }}
+        className="h-full rounded-full transition-all duration-700 ease-out"
+        style={{
+          width: `${pct}%`,
+          background: `linear-gradient(90deg, ${color}, ${tint(color, 0.7)})`,
+          boxShadow: `0 0 12px -2px ${tint(color, 0.5)}`,
+        }}
       />
     </div>
   );

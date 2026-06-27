@@ -95,15 +95,18 @@ export function LeaderboardPage() {
                   </div>
 
                   {/* Name + XP */}
-                  <div className="text-center">
+                  <div className="text-center min-w-0">
                     <p className={cn(
-                      'text-sm font-semibold text-foreground truncate max-w-[100px]',
+                      'text-sm font-semibold text-foreground truncate max-w-[120px]',
                       is1st && 'text-base',
                     )}>
-                      {entry.name.split(' ')[0]}
+                      {entry.name}
                     </p>
-                    <p className="text-xs text-primary font-semibold tabular-nums">
+                    <p className="text-xs text-primary font-semibold tabular-nums mt-0.5">
                       {entry.xp.toLocaleString()} XP
+                    </p>
+                    <p className="text-[10px] text-muted-foreground truncate max-w-[120px]">
+                      {entry.handle}
                     </p>
                   </div>
 

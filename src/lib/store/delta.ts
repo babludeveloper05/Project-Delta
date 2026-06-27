@@ -91,10 +91,11 @@ export const useDelta = create<DeltaState>((set, get) => ({
   ],
   activeNoteId: 'n1',
   quizAttempts: [
-    { quizId:'q1', score:8, total:10, takenAt:Date.now()-1000*60*60*24*2 },
-    { quizId:'q2', score:7, total:10, takenAt:Date.now()-1000*60*60*24*4 },
-    { quizId:'q3', score:9, total:10, takenAt:Date.now()-1000*60*60*24*6 },
-    { quizId:'q4', score:6, total:10, takenAt:Date.now()-1000*60*60*24*8 }
+    { quizId:'q1', score:4, total:5, takenAt:Date.now()-1000*60*60*24*2 },
+    { quizId:'q2', score:3, total:5, takenAt:Date.now()-1000*60*60*24*4 },
+    { quizId:'q3', score:5, total:5, takenAt:Date.now()-1000*60*60*24*6 },
+    { quizId:'q1', score:3, total:5, takenAt:Date.now()-1000*60*60*24*8 },
+    { quizId:'q2', score:4, total:5, takenAt:Date.now()-1000*60*60*24*10 }
   ],
   streak: 47, xp: 12840, onboarded: true, demoMode: false,
 

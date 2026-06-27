@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { BookOpen, Search, Play, Clock } from 'lucide-react';
+import { BookOpen, Search, Play, Clock, Eye, Bookmark } from 'lucide-react';
 import { VIDEOS, fmtDuration, type VideoItem } from '@/lib/data/seed';
 import { cn, tint } from '@/lib/delta-utils';
 import {
@@ -18,7 +18,14 @@ import {
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
 
-const SUBJECT_CHIPS = ['All', 'Physics', 'Chemistry', 'Math'];
+const SUBJECT_CHIPS = ['All', 'Physics', 'Chemistry', 'Math'] as const;
+type SubjectFilter = (typeof SUBJECT_CHIPS)[number];
+
+const SUBJECT_COLORS: Record<string, string> = {
+  Physics: 'oklch(0.78 0 65)',
+  Chemistry: 'oklch(0.72 0 160)',
+  Math: 'oklch(0.8 0 300)',
+};
 
 const containerVariants = {
   hidden: {},
@@ -31,11 +38,131 @@ const itemVariants = {
 };
 
 /* ------------------------------------------------------------------ */
+/*  VideoCard                                                          */
+/* ------------------------------------------------------------------ */
+
+function VideoCard({ v }: { v: VideoItem }) {
+  const progress = v.duration > 0 ? v.watched / v.duration : 0;
+  const subjectColor = SUBJECT_COLORS[v.subject] ?? 'oklch(0.78 0 65)';
+  const [bookmarked, setBookmarked] = useState(false);
+
+  return (
+    <GlassCard
+      hover
+      className="overflow-hidden group cursor-pointer flex flex-col"
+    >
+      {/* Thumbnail with gradient + pattern */}
+      <div
+        className="relative h-40 flex items-end p-3 overflow-hidden"
+        style={{ background: v.thumbnail }}
+      >
+        {/* Decorative pattern overlay */}
+        <div
+          className="absolute inset-0 opacity-30 pointer-events-none"
+          style={{
+            backgroundImage: `radial-gradient(circle at 20% 20%, ${tint(subjectColor, 0.4)} 0%, transparent 50%), radial-gradient(circle at 80% 80%, ${tint(subjectColor, 0.3)} 0%, transparent 50%)`,
+          }}
+        />
+        {/* Grid pattern */}
+        <div
+          className="absolute inset-0 opacity-10 pointer-events-none"
+          style={{
+            backgroundImage: 'linear-gradient(rgba(255,255,255,0.15) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.15) 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+          }}
+        />
+
+        {/* Bookmark button */}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setBookmarked((b) => !b); }}
+          className="absolute top-2 right-2 grid place-items-center size-7 rounded-full bg-black/30 backdrop-blur-sm text-white/80 hover:text-white hover:bg-black/50 transition-colors delta-focusable z-10"
+          aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark video'}
+        >
+          <Bookmark className={cn('size-3.5', bookmarked && 'fill-current')} />
+        </button>
+
+        {/* Play overlay */}
+        <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/30">
+          <motion.span
+            initial={{ scale: 0.8 }}
+            whileHover={{ scale: 1 }}
+            className="flex items-center justify-center size-14 rounded-full bg-white/25 backdrop-blur-md border border-white/30"
+          >
+            <Play className="size-6 text-white fill-white ml-0.5" />
+          </motion.span>
+        </div>
+
+        {/* Bottom row: duration + subject chip */}
+        <div className="relative flex items-center gap-2 w-full">
+          <span className="flex items-center gap-1 text-[0.65rem] font-mono bg-black/60 text-white px-2 py-0.5 rounded backdrop-blur-sm">
+            <Clock className="size-2.5" />
+            {fmtDuration(v.duration)}
+          </span>
+          <span
+            className="ml-auto text-[0.6rem] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full backdrop-blur-sm"
+            style={{ backgroundColor: tint(subjectColor, 0.9), color: 'oklch(0.16 0 60)' }}
+          >
+            {v.subject}
+          </span>
+        </div>
+      </div>
+
+      {/* Info */}
+      <div className="p-4 space-y-2.5 flex-1 flex flex-col">
+        <h3 className="text-sm font-semibold text-foreground line-clamp-2 leading-snug min-h-[2.5rem]">
+          {v.title}
+        </h3>
+
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="truncate flex-1">{v.instructor}</span>
+          <Badge
+            variant={
+              v.difficulty === 'Advanced' ? 'danger' :
+              v.difficulty === 'Intermediate' ? 'warning' : 'success'
+            }
+            size="sm"
+          >
+            {v.difficulty}
+          </Badge>
+        </div>
+
+        {/* Progress bar or Not started */}
+        <div className="mt-auto pt-2">
+          {progress > 0 ? (
+            <div className="space-y-1.5">
+              <ProgressBar value={progress} height={4} color={subjectColor} />
+              <div className="flex items-center justify-between">
+                <span className="text-[0.6rem] text-muted-foreground tabular-nums">
+                  {fmtDuration(v.watched)} / {fmtDuration(v.duration)}
+                </span>
+                <span className="text-[0.6rem] font-semibold tabular-nums" style={{ color: subjectColor }}>
+                  {Math.round(progress * 100)}%
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1 text-[0.65rem] text-muted-foreground">
+                <Clock className="size-2.5" /> Not started
+              </span>
+              <span className="flex items-center gap-1 text-[0.65rem] text-muted-foreground">
+                <Eye className="size-2.5" /> {((v.id.charCodeAt(1) * 137) % 9000 + 1000).toLocaleString()}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </GlassCard>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /*  LibraryPage                                                        */
 /* ------------------------------------------------------------------ */
 
 export function LibraryPage() {
-  const [subjectFilter, setSubjectFilter] = useState('All');
+  const [subjectFilter, setSubjectFilter] = useState<SubjectFilter>('All');
   const [search, setSearch] = useState('');
 
   const filteredVideos = useMemo(() => {
@@ -43,7 +170,10 @@ export function LibraryPage() {
     if (subjectFilter !== 'All') list = list.filter((v) => v.subject === subjectFilter);
     if (search.trim()) {
       const q = search.toLowerCase();
-      list = list.filter((v) => v.title.toLowerCase().includes(q));
+      list = list.filter((v) =>
+        v.title.toLowerCase().includes(q) ||
+        v.instructor.toLowerCase().includes(q)
+      );
     }
     return list;
   }, [subjectFilter, search]);
@@ -60,7 +190,7 @@ export function LibraryPage() {
         <motion.div variants={itemVariants}>
           <SectionTitle
             title="Library"
-            subtitle="Video lessons and lectures"
+            subtitle={`${VIDEOS.length} video lessons and lectures`}
             icon={<BookOpen className="size-5" />}
           />
         </motion.div>
@@ -75,18 +205,24 @@ export function LibraryPage() {
                 onClick={() => setSubjectFilter(s)}
                 className="text-xs"
               >
+                {s !== 'All' && (
+                  <span
+                    className="size-1.5 rounded-full"
+                    style={{ background: SUBJECT_COLORS[s] }}
+                  />
+                )}
                 {s}
               </GhostButton>
             ))}
           </div>
           <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search videos..."
-              className="delta-focusable w-full bg-white/5 border border-border rounded-xl pl-8 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              placeholder="Search videos or instructors..."
+              className="delta-focusable w-full bg-white/5 border border-border rounded-xl pl-9 pr-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/40 transition-colors"
             />
           </div>
         </motion.div>
@@ -96,94 +232,15 @@ export function LibraryPage() {
           <motion.div variants={itemVariants}>
             <EmptyState
               title="No videos found"
-              hint="Try adjusting your filters"
+              hint="Try adjusting your filters or search terms"
               icon={<BookOpen className="size-5" />}
             />
           </motion.div>
         ) : (
           <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {filteredVideos.map((v) => {
-              const progress = v.duration > 0 ? v.watched / v.duration : 0;
-              const subjectColor =
-                v.subject === 'Physics' ? 'oklch(0.78 0 65)' :
-                v.subject === 'Chemistry' ? 'oklch(0.72 0 160)' :
-                'oklch(0.8 0 300)';
-
-              return (
-                <GlassCard
-                  key={v.id}
-                  hover
-                  className="overflow-hidden group cursor-pointer"
-                >
-                  {/* Thumbnail */}
-                  <div
-                    className="relative h-36 flex items-end p-3 transition-transform duration-300 group-hover:scale-[1.02]"
-                    style={{ background: v.thumbnail }}
-                  >
-                    {/* Play overlay */}
-                    <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20">
-                      <span className="flex items-center justify-center size-12 rounded-full bg-white/20 backdrop-blur-sm">
-                        <Play className="size-5 text-white fill-white" />
-                      </span>
-                    </div>
-
-                    {/* Duration badge */}
-                    <span className="text-[0.65rem] font-mono bg-black/50 text-white px-1.5 py-0.5 rounded">
-                      {fmtDuration(v.duration)}
-                    </span>
-
-                    {/* Subject chip */}
-                    <span
-                      className="ml-auto text-[0.6rem] font-medium px-1.5 py-0.5 rounded-full"
-                      style={{ backgroundColor: tint(subjectColor, 0.8), color: 'white' }}
-                    >
-                      {v.subject}
-                    </span>
-                  </div>
-
-                  {/* Info */}
-                  <div className="p-3 space-y-2">
-                    <h3 className="text-sm font-medium text-foreground line-clamp-2 leading-snug">
-                      {v.title}
-                    </h3>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>{v.instructor}</span>
-                      <span className="text-muted-foreground/60">·</span>
-                      <Badge
-                        variant={
-                          v.difficulty === 'Advanced' ? 'danger' :
-                          v.difficulty === 'Intermediate' ? 'warning' : 'success'
-                        }
-                        size="sm"
-                      >
-                        {v.difficulty}
-                      </Badge>
-                    </div>
-
-                    {/* Progress bar */}
-                    {progress > 0 && (
-                      <div className="space-y-1">
-                        <ProgressBar value={progress} height={3} />
-                        <div className="flex items-center justify-between">
-                          <span className="text-[0.6rem] text-muted-foreground">
-                            {fmtDuration(v.watched)} / {fmtDuration(v.duration)}
-                          </span>
-                          <span className="text-[0.6rem] text-muted-foreground">
-                            {Math.round(progress * 100)}%
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    {progress === 0 && (
-                      <div className="flex items-center gap-1 text-[0.6rem] text-muted-foreground">
-                        <Clock className="size-2.5" /> Not started
-                      </div>
-                    )}
-                  </div>
-                </GlassCard>
-              );
-            })}
+            {filteredVideos.map((v) => (
+              <VideoCard key={v.id} v={v} />
+            ))}
           </motion.div>
         )}
       </motion.div>

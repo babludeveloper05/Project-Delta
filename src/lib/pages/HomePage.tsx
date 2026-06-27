@@ -23,6 +23,7 @@ import {
 } from '@/lib/delta-ui';
 import { Canvas } from '@/lib/canvas/Canvas';
 import { Node } from '@/lib/widgets/Node';
+import { StudyTimer } from '@/lib/widgets/StudyTimer';
 import {
   SUBJECTS,
   LIVE_SESSIONS,
@@ -202,7 +203,17 @@ export function HomePage() {
           <motion.div variants={itemVariants}>
             <SectionTitle title="Dashboard" subtitle="Your personalized learning overview" icon={<Sparkles className="size-5" />} />
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
-              {widgets.map((w) => (
+              {widgets.slice(0, 6).map((w) => (
+                <Node
+                  key={w.id}
+                  widget={w}
+                  data={widgetDataMap[w.id]}
+                  onNavigate={setTab}
+                />
+              ))}
+              {/* Study Timer — interactive widget, sits in the grid */}
+              <StudyTimer />
+              {widgets.slice(6).map((w) => (
                 <Node
                   key={w.id}
                   widget={w}
