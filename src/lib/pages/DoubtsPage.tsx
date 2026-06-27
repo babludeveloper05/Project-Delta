@@ -28,6 +28,7 @@ import {
 import { renderMarkdown } from '@/lib/markdown';
 import { askDoubt } from '@/lib/features/doubts/doubts.service';
 import { fmtRelative } from '@/lib/data/seed';
+import { Time } from '@/components/Time';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -78,6 +79,7 @@ export function DoubtsPage() {
     newDoubtThread,
     appendDoubtMessage,
     updateDoubtMessage,
+    deleteDoubtThread,
   } = store;
 
   const [subjectFilter, setSubjectFilter] = useState('All');
@@ -170,13 +172,9 @@ export function DoubtsPage() {
 
   const handleDeleteThread = useCallback(
     (id: string) => {
-      // Remove from store by filtering (simplified — store doesn't expose delete thread)
-      // For now we'll just switch away
-      if (activeDoubtId === id) {
-        setActiveDoubt(doubtThreads.find((t) => t.id !== id)?.id ?? null);
-      }
+      deleteDoubtThread(id);
     },
-    [activeDoubtId, doubtThreads, setActiveDoubt],
+    [deleteDoubtThread],
   );
 
   const handleTitleSave = useCallback(
@@ -312,7 +310,7 @@ export function DoubtsPage() {
                   <div className="flex items-center gap-2 mt-1.5">
                     <Badge variant="default" size="sm">{thread.subject}</Badge>
                     <span className="text-[0.65rem] text-muted-foreground">
-                      {thread.messages.length} msg · {fmtRelative(thread.createdAt)}
+                      {thread.messages.length} msg · <Time ts={thread.createdAt} format={fmtRelative} />
                     </span>
                   </div>
                 </button>

@@ -1,9 +1,10 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Award, Lock } from 'lucide-react';
+import { Award, Check, Lock } from 'lucide-react';
 import { ACHIEVEMENTS, fmtDate } from '@/lib/data/seed';
 import { cn, tint } from '@/lib/delta-utils';
+import { Time } from '@/components/Time';
 import {
   GlassCard,
   SectionTitle,
@@ -65,7 +66,15 @@ export function AchievementsPage() {
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
               {unlocked.map((a) => (
-                <GlassCard key={a.id} hover className="p-4 text-center space-y-3">
+                <GlassCard key={a.id} hover className="delta-shimmer-sweep p-4 text-center space-y-3">
+                  {/* Unlocked checkmark badge */}
+                  <span
+                    aria-label="Unlocked"
+                    className="absolute top-2 right-2 grid place-items-center size-5 rounded-full bg-success text-success-foreground shadow-sm z-10"
+                  >
+                    <Check className="size-3" />
+                  </span>
+
                   {/* Icon with colored background */}
                   <div
                     className="mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl"
@@ -87,7 +96,7 @@ export function AchievementsPage() {
                     </Badge>
                     {a.unlockedAt && (
                       <span className="text-[0.6rem] text-muted-foreground">
-                        {fmtDate(a.unlockedAt)}
+                        <Time ts={a.unlockedAt} format={fmtDate} placeholder="---" />
                       </span>
                     )}
                   </div>

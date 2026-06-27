@@ -309,6 +309,44 @@
     animation: delta-typing 0.9s ease-in-out infinite;
   }
 
+  /* Subtle pulsing glow for the "On Fire" streak badge icon. */
+  @keyframes delta-pulse-glow {
+    0%, 100% { opacity: 1; filter: drop-shadow(0 0 0 oklch(1 0 0 / 0)); }
+    50%      { opacity: 0.78; filter: drop-shadow(0 0 4px color-mix(in oklch, var(--warning) 60%, transparent)); }
+  }
+  .delta-pulse-glow {
+    animation: delta-pulse-glow 1.8s ease-in-out infinite;
+  }
+
+  /* Diagonal light sweep across a card on hover. Apply `.delta-shimmer-sweep`
+     to any relatively-positioned card with `overflow: hidden`. */
+  @keyframes delta-shimmer {
+    0%   { background-position: -200% 0; }
+    100% { background-position:  200% 0; }
+  }
+  .delta-shimmer-sweep {
+    position: relative;
+    overflow: hidden;
+  }
+  .delta-shimmer-sweep::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg,
+      transparent 30%,
+      oklch(1 0 0 / 0.10) 50%,
+      transparent 70%);
+    background-size: 200% 100%;
+    background-position: -200% 0;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease-out;
+  }
+  .delta-shimmer-sweep:hover::after {
+    opacity: 1;
+    animation: delta-shimmer 1.2s ease-out;
+  }
+
   /* Markdown prose */
   .delta-prose h1 { font-size: 1.375rem; font-weight: 700; color: var(--foreground); margin: 1rem 0 0.5rem; line-height: 1.25; }
   .delta-prose h2 { font-size: 1.125rem; font-weight: 700; color: var(--foreground); margin: 0.85rem 0 0.4rem; line-height: 1.3; }
@@ -337,7 +375,9 @@
     .delta-live-dot,
     .delta-flame,
     .delta-component-enter,
-    .delta-typing-dot {
+    .delta-typing-dot,
+    .delta-pulse-glow,
+    .delta-shimmer-sweep::after {
       animation: none !important;
     }
   }

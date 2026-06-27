@@ -10,6 +10,8 @@ import { weeklyGoal } from './catalog/weeklyGoal';
 import { upcoming } from './catalog/upcoming';
 import { motivation } from './catalog/motivation';
 import { focusChart } from './catalog/focusChart';
+import { goalTracker } from './catalog/goalTracker';
+import { flashcardReview } from './catalog/flashcardReview';
 
 export const definitions: Record<string, NodeDefinition> = {
   streak,
@@ -21,4 +23,6 @@ export const definitions: Record<string, NodeDefinition> = {
   upcoming,
   motivation,
   focusChart,
+  goalTracker,
+  flashcardReview,
 };

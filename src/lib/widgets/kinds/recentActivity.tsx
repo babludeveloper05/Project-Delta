@@ -4,6 +4,7 @@ import { Clock, BookOpen, HelpCircle, FileText, Video, Radio, Flame, Trophy } fr
 import { fmtRelative } from '@/lib/data/seed';
 import type { ActivityItem } from '@/lib/data/seed';
 import { cn } from '@/lib/delta-utils';
+import { Time } from '@/components/Time';
 
 interface RecentActivityData {
   items: ActivityItem[];
@@ -56,7 +57,7 @@ export function RecentActivityWidget({ data }: RecentActivityWidgetProps) {
                 </span>
                 <span className="text-[0.65rem] text-muted-foreground/60">·</span>
                 <span className="text-[0.65rem] text-muted-foreground">
-                  {fmtRelative(item.at)}
+                  <Time ts={item.at} format={fmtRelative} />
                 </span>
               </div>
             </div>

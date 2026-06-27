@@ -1,0 +1,15 @@
+{
+  "name": "delta-ai-service",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Project Delta — AI doubt-solving mini-service (port 3030). Serves /api/ai/health and /api/ai/ask (JSON + SSE) backed by z-ai-web-dev-sdk.",
+  "scripts": {
+    "dev": "bun --hot index.ts",
+    "start": "bun index.ts"
+  },
+  "dependencies": {
+    "hono": "^4.6.14",
+    "z-ai-web-dev-sdk": "^0.0.18"
+  }
+}

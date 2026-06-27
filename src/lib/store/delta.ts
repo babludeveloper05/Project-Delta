@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import { uid } from '@/lib/delta-utils';
 
 export type TabId =
@@ -9,7 +10,7 @@ export type ThemeMode = 'dark' | 'light' | 'system';
 
 export interface DashboardWidget {
   id: string;
-  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart';
+  type: 'streak' | 'todayPlan' | 'recentActivity' | 'quickStats' | 'subjectFocus' | 'weeklyGoal' | 'motivation' | 'upcoming' | 'focusChart' | 'goalTracker' | 'flashcardReview';
   title: string;
   x: number; y: number; w: number; h: number; z: number;
 }
@@ -19,6 +20,7 @@ export interface DoubtThread { id: string; title: string; subject: string; messa
 export interface Note { id: string; title: string; body: string; tag: string; updatedAt: number; pinned: boolean; }
 export interface Profile { name: string; handle: string; bio: string; exam: string; avatarColor: string; joinedAt: number; }
 export interface QuizAttempt { quizId: string; score: number; total: number; takenAt: number; }
+export interface StudySession { id: string; preset: string; minutes: number; completedAt: number; }
 
 export const TAB_ORDER: TabId[] = ['home','syllabus','library','live','notes','doubts','tests','analytics','leaderboard','achievements','profile','settings'];
 
@@ -33,6 +35,7 @@ interface DeltaState {
   doubtThreads: DoubtThread[]; activeDoubtId: string | null;
   notes: Note[]; activeNoteId: string | null;
   quizAttempts: QuizAttempt[]; streak: number; xp: number;
+  studySessions: StudySession[]; // persisted — completed pomodoro sessions
   onboarded: boolean; demoMode: boolean;
   setTab: (t: TabId) => void;
   cycleTab: (d: number) => void;
@@ -45,16 +48,21 @@ interface DeltaState {
   newDoubtThread: (subject?: string) => string;
   appendDoubtMessage: (threadId: string, msg: DoubtMessage) => void;
   updateDoubtMessage: (threadId: string, msgId: string, patch: Partial<DoubtMessage>) => void;
+  deleteDoubtThread: (id: string) => void;
   setActiveNote: (id: string | null) => void;
   upsertNote: (n: Note) => void;
   deleteNote: (id: string) => void;
   recordQuizAttempt: (a: QuizAttempt) => void;
+  recordStudySession: (s: Omit<StudySession, 'id'>) => void;
   addXp: (n: number) => void;
   setOnboarded: (v: boolean) => void;
   setDemoMode: (v: boolean) => void;
+  resetAllData: () => void;
 }
 
-export const useDelta = create<DeltaState>((set, get) => ({
+export const useDelta = create<DeltaState>()(
+  persist(
+    (set, get) => ({
   activeTab: 'home', direction: 1, spotlightOpen: false, theme: 'dark' as ThemeMode,
   profile: {
     name: 'Aarav Mehta', handle: '@aarav.learning',
@@ -71,7 +79,9 @@ export const useDelta = create<DeltaState>((set, get) => ({
     { id:'w6', type:'weeklyGoal', title:'Weekly Goal', x:1164, y:216, w:264, h:280, z:1 },
     { id:'w7', type:'upcoming', title:'Upcoming', x:24, y:520, w:924, h:168, z:1 },
     { id:'w8', type:'motivation', title:'Motivation', x:972, y:520, w:456, h:168, z:1 },
-    { id:'w9', type:'focusChart', title:'Focus Chart', x:972, y:520, w:456, h:168, z:1 }
+    { id:'w9', type:'focusChart', title:'Focus Chart', x:972, y:520, w:456, h:168, z:1 },
+    { id:'w10', type:'goalTracker', title:'Weekly Goals', x:24, y:520, w:456, h:280, z:1 },
+    { id:'w11', type:'flashcardReview', title:'Flashcards', x:588, y:520, w:540, h:280, z:1 }
   ],
   doubtThreads: [
     { id:'d-seed-1', title:'Why does a rolling cylinder accelerate differently from a sliding block?', subject:'Physics', createdAt: Date.now()-1000*60*60*26, messages: [
@@ -98,6 +108,7 @@ export const useDelta = create<DeltaState>((set, get) => ({
     { quizId:'q1', score:3, total:5, takenAt:Date.now()-1000*60*60*24*8 },
     { quizId:'q2', score:4, total:5, takenAt:Date.now()-1000*60*60*24*10 }
   ],
+  studySessions: [],
   streak: 47, xp: 12840, onboarded: true, demoMode: false,
 
   setTab: (t) => { const s=get(); if(s.activeTab===t) return; const c=TAB_ORDER.indexOf(s.activeTab), n=TAB_ORDER.indexOf(t); set({activeTab:t,direction:n>c?1:-1}); },
@@ -111,11 +122,56 @@ export const useDelta = create<DeltaState>((set, get) => ({
   newDoubtThread: (subject='General') => { const id=uid('d'); set((s)=>({doubtThreads:[{id,title:'New doubt',subject,createdAt:Date.now(),messages:[]},...s.doubtThreads],activeDoubtId:id})); return id; },
   appendDoubtMessage: (threadId,msg) => set((s)=>({doubtThreads:s.doubtThreads.map(t=>t.id===threadId?{...t,messages:[...t.messages,msg],title:t.title==='New doubt'&&msg.role==='user'?msg.content.slice(0,70)+(msg.content.length>70?'…':''):t.title}:t)})),
   updateDoubtMessage: (threadId,msgId,patch) => set((s)=>({doubtThreads:s.doubtThreads.map(t=>t.id===threadId?{...t,messages:t.messages.map(m=>m.id===msgId?{...m,...patch}:m)}:t)})),
+  deleteDoubtThread: (id) => set((s) => {
+    const doubtThreads = s.doubtThreads.filter((t) => t.id !== id);
+    return {
+      doubtThreads,
+      activeDoubtId: s.activeDoubtId === id ? (doubtThreads[0]?.id ?? null) : s.activeDoubtId,
+    };
+  }),
   setActiveNote: (id) => set({activeNoteId:id}),
   upsertNote: (n) => set((s)=>{const exists=s.notes.some(x=>x.id===n.id); return{notes:exists?s.notes.map(x=>x.id===n.id?n:x):[n,...s.notes],activeNoteId:n.id};}),
   deleteNote: (id) => set((s)=>{const notes=s.notes.filter(x=>x.id!==id); return{notes,activeNoteId:s.activeNoteId===id?notes[0]?.id??null:s.activeNoteId};}),
   recordQuizAttempt: (a) => set((s)=>({quizAttempts:[a,...s.quizAttempts]})),
+  recordStudySession: (sess) => set((s) => ({
+    studySessions: [...s.studySessions, { ...sess, id: uid('ss') }].slice(-200), // cap at 200 entries
+  })),
   addXp: (n) => set((s)=>({xp:s.xp+n})),
   setOnboarded: (v) => set({onboarded:v}),
-  setDemoMode: (v) => set({demoMode:v})
-}));
+  setDemoMode: (v) => set({demoMode:v}),
+  resetAllData: () => {
+    // Wipes persisted localStorage and forces a re-load from seed.
+    if (typeof window !== 'undefined') {
+      try { window.localStorage.removeItem('delta-store-v1'); } catch { /* ignore */ }
+      window.location.reload();
+    }
+  },
+    }),
+    {
+      name: 'delta-store-v1',
+      version: 1,
+      storage: createJSONStorage(() => (typeof window !== 'undefined' ? window.localStorage : {
+        getItem: () => null,
+        setItem: () => undefined,
+        removeItem: () => undefined,
+      } as Storage)),
+      // Skip transient UI state — only persist user data.
+      partialize: (s) => ({
+        profile: s.profile,
+        enabledTabs: s.enabledTabs,
+        doubtThreads: s.doubtThreads,
+        notes: s.notes,
+        quizAttempts: s.quizAttempts,
+        studySessions: s.studySessions,
+        streak: s.streak,
+        xp: s.xp,
+        onboarded: s.onboarded,
+        demoMode: s.demoMode,
+        theme: s.theme,
+      }),
+      // Skip auto-hydration on import — we manually rehydrate in AppShell after mount
+      // to avoid SSR/client hydration mismatches.
+      skipHydration: true,
+    }
+  )
+);

@@ -4,6 +4,7 @@ import { Clock, Radio } from 'lucide-react';
 import { useDelta } from '@/lib/store/delta';
 import { LIVE_SESSIONS, fmtTime } from '@/lib/data/seed';
 import { cn } from '@/lib/delta-utils';
+import { Time } from '@/components/Time';
 
 export function LiveTicker() {
   const { setTab } = useDelta();
@@ -50,7 +51,8 @@ export function LiveTicker() {
               ) : (
                 <>
                   <Clock className="size-3 text-muted-foreground" />
-                  <span className="text-muted-foreground">{fmtTime(session.startsAt)}</span>
+                  {/* Render a stable placeholder until mounted to avoid hydration mismatch. */}
+                  <Time ts={session.startsAt} format={fmtTime} placeholder="--:--" className="text-muted-foreground tabular-nums" />
                   <span className="text-foreground/70 font-medium">
                     {session.title}
                   </span>

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { LIVE_SESSIONS, fmtTime, fmtDuration, fmtRelative, fmtDate } from '@/lib/data/seed';
 import { cn, tint } from '@/lib/delta-utils';
+import { Time } from '@/components/Time';
 import {
   GlassCard,
   SectionTitle,
@@ -99,7 +100,7 @@ export function LivePage() {
                         </span>
                         <span className="flex items-center gap-1">
                           <Clock className="size-3.5" />
-                          Started {fmtRelative(s.startsAt)}
+                          Started <Time ts={s.startsAt} format={fmtRelative} />
                         </span>
                         <span>{s.instructor}</span>
                       </div>
@@ -131,9 +132,9 @@ export function LivePage() {
                   <h4 className="text-sm font-medium text-foreground">{s.title}</h4>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Clock className="size-3" />
-                    <span>{fmtTime(s.startsAt)}</span>
+                    <Time ts={s.startsAt} format={fmtTime} placeholder="--:--" />
                     <span className="text-muted-foreground/60">·</span>
-                    <span>{fmtDate(s.startsAt)}</span>
+                    <Time ts={s.startsAt} format={fmtDate} placeholder="---" />
                   </div>
                   <p className="text-xs text-muted-foreground">{s.instructor}</p>
                   <GhostButton className="w-full gap-2">

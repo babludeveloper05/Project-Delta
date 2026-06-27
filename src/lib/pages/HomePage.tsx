@@ -109,6 +109,57 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
       };
     }
 
+    case 'goalTracker': {
+      const totalMin = WEEKLY_ACTIVITY.reduce((s, d) => s + d.minutes, 0);
+      const hours = Math.floor(totalMin / 60);
+      return {
+        goals: [
+          { id: 'g1', label: 'Finish Rotational Dynamics chapter', done: true },
+          { id: 'g2', label: 'Solve 20 problems from HCV', done: false },
+          { id: 'g3', label: 'Complete Organic Chemistry mock', done: true },
+          { id: 'g4', label: 'Revise Bayes theorem', done: false },
+        ],
+        weeklyHoursStudied: hours,
+        weeklyHoursGoal: 20,
+      };
+    }
+
+    case 'flashcardReview': {
+      return {
+        dueCount: 12,
+        cards: [
+          {
+            id: 'fc1',
+            front: 'State Newton\'s second law of motion.',
+            back: 'F = ma — the net force on an object equals its mass times its acceleration.',
+            subject: 'Physics',
+            color: 'oklch(0.78 0 65)',
+          },
+          {
+            id: 'fc2',
+            front: 'What is the formula for the moment of inertia of a solid cylinder?',
+            back: 'I = ½mr² (about its central axis).',
+            subject: 'Physics',
+            color: 'oklch(0.78 0 65)',
+          },
+          {
+            id: 'fc3',
+            front: 'Define a limiting reagent.',
+            back: 'The reactant that is completely consumed first in a chemical reaction, limiting the amount of product formed.',
+            subject: 'Chemistry',
+            color: 'oklch(0.72 0 160)',
+          },
+          {
+            id: 'fc4',
+            front: 'State Bayes\' theorem.',
+            back: 'P(A|B) = [P(B|A) · P(A)] / P(B)',
+            subject: 'Math',
+            color: 'oklch(0.8 0 300)',
+          },
+        ],
+      };
+    }
+
     default:
       return {};
   }
@@ -162,8 +213,17 @@ export function HomePage() {
           className="space-y-8"
         >
           {/* ── Header ─────────────────────────────────── */}
-          <motion.div variants={itemVariants} className="flex items-center justify-between flex-wrap gap-4">
-            <div className="flex items-center gap-4">
+          <motion.div variants={itemVariants} className="flex items-center justify-between flex-wrap gap-4 relative">
+            {/* Soft radial accent behind avatar/name area */}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -left-10 -top-10 size-56 rounded-full opacity-60 -z-0"
+              style={{
+                background:
+                  'radial-gradient(circle, color-mix(in oklch, var(--primary) 18%, transparent), transparent 70%)',
+              }}
+            />
+            <div className="flex items-center gap-4 relative z-10">
               <Avatar name={profile.name} size={14} color={profile.avatarColor} ring />
               <div>
                 <h1 className="text-2xl font-bold text-foreground">
@@ -175,7 +235,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 relative z-10">
               <GlassCard className="flex items-center gap-2 px-4 py-2">
                 <Flame className="size-4 text-primary" />
                 <span className="text-sm font-semibold tabular-nums">{streak}</span>
@@ -189,9 +249,21 @@ export function HomePage() {
               </GlassCard>
 
               {streak >= 7 && (
-                <Badge variant="warning" size="md" className="gap-1">
-                  <Sparkles className="size-3" /> On Fire
-                </Badge>
+                <motion.div
+                  animate={{
+                    boxShadow: [
+                      '0 0 0 0px color-mix(in oklch, var(--warning) 0%, transparent)',
+                      '0 0 0 6px color-mix(in oklch, var(--warning) 30%, transparent)',
+                      '0 0 0 0px color-mix(in oklch, var(--warning) 0%, transparent)',
+                    ],
+                  }}
+                  transition={{ duration: 2, repeat: Infinity, ease: 'easeOut' }}
+                  className="rounded-full"
+                >
+                  <Badge variant="warning" size="md" className="gap-1">
+                    <Flame className="size-3 delta-pulse-glow" /> On Fire
+                  </Badge>
+                </motion.div>
               )}
             </div>
           </motion.div>
@@ -248,7 +320,7 @@ export function HomePage() {
                   onClick={() => setTab(q.tab)}
                   className={cn(
                     'delta-focusable flex flex-col items-center gap-2 p-4 rounded-2xl',
-                    'transition-all duration-200 hover:-translate-y-0.5',
+                    'transition-all duration-200 hover:-translate-y-0.5 hover:ring-1 hover:ring-white/5 active:scale-[0.98]',
                   )}
                   style={{ backgroundColor: tint(q.color, 0.13) }}
                 >

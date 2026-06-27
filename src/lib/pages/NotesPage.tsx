@@ -12,6 +12,7 @@ import {
   FileText,
   Check,
   Loader2,
+  Menu,
 } from 'lucide-react';
 import { useDelta, type Note } from '@/lib/store/delta';
 import { cn, uid } from '@/lib/delta-utils';
@@ -26,6 +27,7 @@ import {
 } from '@/lib/delta-ui';
 import { renderMarkdown } from '@/lib/markdown';
 import { fmtRelative } from '@/lib/data/seed';
+import { Time } from '@/components/Time';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -209,7 +211,7 @@ function NoteListItem({
       </div>
       <div className="flex items-center gap-2 mt-1">
         <Badge variant="default" size="sm">{note.tag}</Badge>
-        <span className="text-[0.65rem] text-muted-foreground">{fmtRelative(note.updatedAt)}</span>
+        <span className="text-[0.65rem] text-muted-foreground"><Time ts={note.updatedAt} format={fmtRelative} /></span>
       </div>
     </button>
   );
@@ -225,6 +227,9 @@ export function NotesPage() {
 
   const [tagFilter, setTagFilter] = useState('All');
   const [search, setSearch] = useState('');
+  // Mobile drawer: mirrors DoubtsPage. Sidebar takes full width when visible on mobile,
+  // hidden when a note is selected so the editor pane takes over.
+  const [mobileSidebar, setMobileSidebar] = useState(true);
 
   const activeNote = notes.find((n) => n.id === activeNoteId) ?? null;
 
@@ -258,6 +263,7 @@ export function NotesPage() {
       pinned: false,
     });
     setActiveNote(id);
+    setMobileSidebar(false);
   }, [upsertNote, setActiveNote]);
 
   return (
@@ -285,7 +291,13 @@ export function NotesPage() {
         {/* ── Three-pane layout ──────────────────── */}
         <motion.div variants={itemVariants} className="flex gap-4 h-[calc(100vh-12rem)]">
           {/* ── Sidebar: note list ──────────────── */}
-          <div className="hidden md:flex w-64 shrink-0 flex-col gap-3 overflow-hidden sticky top-0">
+          {/* Mobile: drawer. Desktop: always visible. */}
+          <div
+            className={cn(
+              'shrink-0 w-full md:w-64 flex flex-col gap-3 overflow-hidden',
+              mobileSidebar ? 'flex' : 'hidden md:flex',
+            )}
+          >
             {/* Tag filter */}
             <div className="flex flex-wrap gap-1.5">
               {TAG_CHIPS.map((t) => (
@@ -324,7 +336,10 @@ export function NotesPage() {
                       key={n.id}
                       note={n}
                       active={n.id === activeNoteId}
-                      onClick={() => setActiveNote(n.id)}
+                      onClick={() => {
+                        setActiveNote(n.id);
+                        setMobileSidebar(false);
+                      }}
                     />
                   ))}
                 </div>
@@ -341,7 +356,10 @@ export function NotesPage() {
                       key={n.id}
                       note={n}
                       active={n.id === activeNoteId}
-                      onClick={() => setActiveNote(n.id)}
+                      onClick={() => {
+                        setActiveNote(n.id);
+                        setMobileSidebar(false);
+                      }}
                     />
                   ))}
                 </div>
@@ -358,6 +376,22 @@ export function NotesPage() {
 
           {/* ── Editor + Preview ────────────────── */}
           <div className="flex-1 flex flex-col gap-3 min-w-0">
+            {/* Mobile sidebar toggle — mirrors DoubtsPage header hamburger */}
+            <div className="md:hidden flex items-center gap-2">
+              <IconButton
+                label="Toggle sidebar"
+                size={8}
+                onClick={() => setMobileSidebar(!mobileSidebar)}
+              >
+                <Menu className="size-4" />
+              </IconButton>
+              {activeNote && (
+                <p className="text-sm font-semibold text-foreground truncate">
+                  {activeNote.title}
+                </p>
+              )}
+            </div>
+
             {activeNote ? (
               <NoteEditor key={activeNote.id} note={activeNote} />
             ) : (

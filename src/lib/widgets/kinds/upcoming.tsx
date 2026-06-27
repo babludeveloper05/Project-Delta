@@ -3,6 +3,7 @@
 import { Radio } from 'lucide-react';
 import { Badge, GhostButton } from '@/lib/delta-ui';
 import { fmtTime, fmtDuration } from '@/lib/data/seed';
+import { Time } from '@/components/Time';
 
 interface LiveSessionData {
   id: string;
@@ -63,7 +64,7 @@ export function UpcomingWidget({ data, onNavigate }: UpcomingWidgetProps) {
               <span className="text-muted-foreground/60">·</span>
               <span>{session.instructor}</span>
               <span className="text-muted-foreground/60">·</span>
-              <span>{fmtTime(session.startsAt)}</span>
+              <Time ts={session.startsAt} format={fmtTime} placeholder="--:--" />
               <span className="text-muted-foreground/60">·</span>
               <span>{fmtDuration(session.duration * 60)}</span>
             </div>

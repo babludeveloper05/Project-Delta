@@ -5,10 +5,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Play, Pause, RotateCcw, Timer } from 'lucide-react';
 import { cn, tint } from '@/lib/delta-utils';
 import { GlassCard } from '@/lib/delta-ui';
+import { useDelta } from '@/lib/store/delta';
 
 /* ------------------------------------------------------------------ */
 /*  StudyTimer — a live pomodoro-style study timer widget              */
 /*  Lives on the HomePage as a standalone interactive card.            */
+/*  Records completed sessions to the persisted delta store.           */
 /* ------------------------------------------------------------------ */
 
 const PRESETS = [
@@ -23,8 +25,17 @@ export function StudyTimer() {
   const [presetIdx, setPresetIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(PRESETS[0].minutes * 60);
   const [state, setState] = useState<TimerState>('idle');
-  const [sessions, setSessions] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Subscribe to today's persisted session count.
+  const sessionsToday = useDelta((s) => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const cutoff = startOfToday.getTime();
+    return s.studySessions.filter((sess) => sess.completedAt >= cutoff).length;
+  });
+  const recordStudySession = useDelta((s) => s.recordStudySession);
+  const addXp = useDelta((s) => s.addXp);
 
   const currentPreset = PRESETS[presetIdx];
   const totalSeconds = currentPreset.minutes * 60;
@@ -37,7 +48,6 @@ export function StudyTimer() {
       setSecondsLeft((s) => {
         if (s <= 1) {
           setState('done');
-          setSessions((n) => n + 1);
           return 0;
         }
         return s - 1;
@@ -48,9 +58,25 @@ export function StudyTimer() {
     };
   }, [state]);
 
+  // When the timer hits 'done', record a session + award XP once per completion.
+  // Using a ref guard prevents double-recording under StrictMode double-invoke.
+  const recordedRef = useRef(false);
+  useEffect(() => {
+    if (state !== 'done' || recordedRef.current) return;
+    recordedRef.current = true;
+    recordStudySession({
+      preset: currentPreset.label,
+      minutes: currentPreset.minutes,
+      completedAt: Date.now(),
+    });
+    // +10 XP per completed focus session
+    addXp(10);
+  }, [state, currentPreset, recordStudySession, addXp]);
+
   const handleStart = useCallback(() => {
     if (state === 'done') {
       setSecondsLeft(totalSeconds);
+      recordedRef.current = false;
     }
     setState('running');
   }, [state, totalSeconds]);
@@ -62,12 +88,14 @@ export function StudyTimer() {
   const handleReset = useCallback(() => {
     setState('idle');
     setSecondsLeft(totalSeconds);
+    recordedRef.current = false;
   }, [totalSeconds]);
 
   const handlePresetChange = useCallback((idx: number) => {
     setPresetIdx(idx);
     setSecondsLeft(PRESETS[idx].minutes * 60);
     setState('idle');
+    recordedRef.current = false;
   }, []);
 
   // Format mm:ss
@@ -98,9 +126,9 @@ export function StudyTimer() {
           </span>
           <span className="text-sm font-semibold text-foreground">Study Timer</span>
         </div>
-        {sessions > 0 && (
+        {sessionsToday > 0 && (
           <span className="text-[10px] text-muted-foreground">
-            {sessions} session{sessions !== 1 ? 's' : ''} today
+            {sessionsToday} session{sessionsToday !== 1 ? 's' : ''} today
           </span>
         )}
       </div>

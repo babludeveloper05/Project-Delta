@@ -16,6 +16,14 @@ import {
 /*  Constants                                                          */
 /* ------------------------------------------------------------------ */
 
+// Medal accent colors for the top-3 podium — per-entity identity (rank identity),
+// not theme tokens. Used only as a thin top-border accent.
+const MEDAL_ACCENT: Record<number, string> = {
+  1: 'oklch(0.85 0.12 85)',  // gold
+  2: 'oklch(0.78 0.03 250)', // silver
+  3: 'oklch(0.7 0.08 55)',   // bronze
+};
+
 const containerVariants = {
   hidden: {},
   show: { transition: { staggerChildren: 0.06 } },
@@ -71,9 +79,16 @@ export function LeaderboardPage() {
             {podiumOrder.map((entry, i) => {
               const is1st = entry.rank === 1;
               const isYou = entry.isYou;
+              const medal = MEDAL_ACCENT[entry.rank];
 
               return (
-                <div key={entry.handle} className="flex flex-col items-center gap-2">
+                <motion.div
+                  key={entry.handle}
+                  className="flex flex-col items-center gap-2"
+                  initial={is1st ? { scale: 0.95 } : false}
+                  animate={is1st ? { scale: 1 } : {}}
+                  transition={is1st ? { duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.25 } : {}}
+                >
                   {/* Avatar */}
                   <div className="relative">
                     <Avatar
@@ -113,12 +128,13 @@ export function LeaderboardPage() {
                   {/* Podium block */}
                   <div
                     className={cn(
-                      'w-20 sm:w-24 rounded-t-xl flex items-center justify-center',
+                      'w-20 sm:w-24 rounded-t-xl flex items-center justify-center border-t-2',
                       podiumHeights[i],
                       is1st
                         ? 'bg-primary/30'
                         : 'bg-primary/15',
                     )}
+                    style={medal ? { borderTopColor: medal } : undefined}
                   >
                     <span className={cn(
                       'text-2xl font-bold',
@@ -127,7 +143,7 @@ export function LeaderboardPage() {
                       #{entry.rank}
                     </span>
                   </div>
-                </div>
+                </motion.div>
               );
             })}
           </div>

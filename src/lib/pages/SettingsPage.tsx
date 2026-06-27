@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   Settings,
@@ -16,6 +16,9 @@ import {
   Clock,
   Zap,
   RotateCcw,
+  Database,
+  Trash2,
+  HardDrive,
 } from 'lucide-react';
 import { useDelta, type ThemeMode, type TabId, TAB_ORDER, ALL_TAB_LABELS } from '@/lib/store/delta';
 import { cn } from '@/lib/delta-utils';
@@ -80,7 +83,12 @@ function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: () =>
 
 export function SettingsPage() {
   const store = useDelta();
-  const { theme, setTheme, profile, setProfile, enabledTabs, setEnabledTabs, demoMode, setDemoMode } = store;
+  const {
+    theme, setTheme, profile, setProfile, enabledTabs, setEnabledTabs,
+    demoMode, setDemoMode, notes, doubtThreads, quizAttempts, studySessions,
+    streak, xp, onboarded,
+    resetAllData,
+  } = store;
 
   // Profile editing
   const [editName, setEditName] = useState(profile.name);
@@ -107,6 +115,37 @@ export function SettingsPage() {
     reducedMotion: false,
     soundEffects: true,
   });
+
+  // ── Persistence: localStorage usage stats ────────────
+  // Approximate the persisted size by serializing the same fields the store's
+  // `partialize` writes. Computing this during render avoids the
+  // `react-hooks/set-state-in-effect` lint rule and stays in sync with store
+  // updates automatically. (The actual on-disk localStorage value may differ
+  // slightly due to JSON spacing, but this is close enough for a settings display.)
+  const [confirmReset, setConfirmReset] = useState(false);
+  const storageBytes = useMemo(() => {
+    const persisted = {
+      profile, enabledTabs, doubtThreads, notes, quizAttempts,
+      studySessions, streak, xp, onboarded, demoMode, theme,
+    };
+    try {
+      return JSON.stringify(persisted).length;
+    } catch {
+      return 0;
+    }
+  }, [profile, enabledTabs, doubtThreads, notes, quizAttempts, studySessions, streak, xp, onboarded, demoMode, theme]);
+
+  // Auto-dismiss the reset confirm dialog after 5s of inactivity.
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = setTimeout(() => setConfirmReset(false), 5000);
+    return () => clearTimeout(t);
+  }, [confirmReset]);
+
+  const formatBytes = (n: number) => {
+    if (n < 1024) return `${n} B`;
+    return `${(n / 1024).toFixed(1)} KB`;
+  };
 
   // ── Apply theme to <html> element ────────────────────
   useEffect(() => {
@@ -446,6 +485,99 @@ export function SettingsPage() {
                 </div>
               </div>
             )}
+          </GlassCard>
+        </motion.div>
+
+        {/* ── Data & persistence ─────────────────── */}
+        <motion.div variants={itemVariants}>
+          <GlassCard className="p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+                <Database className="size-4" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-foreground">Data &amp; Persistence</h3>
+                <p className="text-[11px] text-muted-foreground">Your data is saved locally in this browser</p>
+              </div>
+            </div>
+
+            {/* Storage usage bar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-muted-foreground flex items-center gap-1.5">
+                  <HardDrive className="size-3" />
+                  Local storage used
+                </span>
+                <span className="text-foreground font-mono tabular-nums">
+                  {formatBytes(storageBytes)} / 5 MB
+                </span>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                <div
+                  className="h-full bg-primary/60 transition-all duration-500"
+                  style={{ width: `${Math.min(100, (storageBytes / (5 * 1024 * 1024)) * 100)}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Persisted entity counts */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              {[
+                { label: 'Notes', count: notes.length, color: 'oklch(0.78 0 65)' },
+                { label: 'Doubt threads', count: doubtThreads.length, color: 'oklch(0.72 0 200)' },
+                { label: 'Quiz attempts', count: quizAttempts.length, color: 'oklch(0.78 0 300)' },
+                { label: 'Study sessions', count: studySessions.length, color: 'oklch(0.72 0 160)' },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-xl bg-white/[0.02] border border-border/40 px-3 py-2.5 text-center"
+                >
+                  <p className="text-lg font-bold tabular-nums" style={{ color: item.color }}>
+                    {item.count}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
+                    {item.label}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Reset button */}
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/40">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-foreground">Reset all data</p>
+                <p className="text-[10px] text-muted-foreground">
+                  Wipes notes, doubts, quizzes, and sessions. Cannot be undone.
+                </p>
+              </div>
+              {confirmReset ? (
+                <div className="flex items-center gap-2 shrink-0">
+                  <GhostButton
+                    onClick={() => setConfirmReset(false)}
+                    className="text-xs"
+                  >
+                    Cancel
+                  </GhostButton>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      resetAllData();
+                    }}
+                    className="delta-focusable flex items-center gap-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 px-3 py-2 text-xs font-medium text-red-400 transition-colors"
+                  >
+                    <Trash2 className="size-3" />
+                    Confirm wipe
+                  </button>
+                </div>
+              ) : (
+                <GhostButton
+                  onClick={() => setConfirmReset(true)}
+                  className="text-xs gap-1 text-red-400 hover:text-red-300 shrink-0"
+                >
+                  <Trash2 className="size-3" /> Reset
+                </GhostButton>
+              )}
+            </div>
           </GlassCard>
         </motion.div>
 

@@ -6,6 +6,7 @@ import { useDelta, ALL_TAB_LABELS, type TabId } from '@/lib/store/delta';
 import { cn } from '@/lib/delta-utils';
 import { Avatar, IconButton } from '@/lib/delta-ui';
 import { NOTIFICATIONS, fmtRelative } from '@/lib/data/seed';
+import { Time } from '@/components/Time';
 
 /* ------------------------------------------------------------------ */
 /*  Sliding pill bar                                                   */
@@ -128,7 +129,7 @@ function NotificationsDropdown() {
                     {n.body}
                   </p>
                   <p className="text-[0.6rem] text-muted-foreground/60 mt-1">
-                    {fmtRelative(n.at)}
+                    <Time ts={n.at} format={fmtRelative} />
                   </p>
                 </div>
               ))}

@@ -168,6 +168,15 @@ export function AppShell() {
   const [shellVisible, setShellVisible] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Manually rehydrate the persisted store after mount. We use skipHydration:true
+  // in the store config to avoid SSR/client mismatches; the boot splash gives us
+  // a safe ~1.8s window to pull from localStorage before any UI reads user state.
+  useEffect(() => {
+    // Type-narrow the persist API onto the store — runtime-safe if absent.
+    const api = useDelta as unknown as { persist?: { rehydrate?: () => void | Promise<void> } };
+    void api.persist?.rehydrate?.();
+  }, []);
+
   // After boot splash, show shell with fade-in
   useEffect(() => {
     if (booted) {

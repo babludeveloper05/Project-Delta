@@ -170,7 +170,7 @@ export function AnalyticsPage() {
                           initial={{ height: 0 }}
                           animate={{ height: `${pct}%` }}
                           transition={{ duration: 0.6, delay: 0.2 + i * 0.08, ease: [0.22, 1, 0.36, 1] }}
-                          className="absolute bottom-0 w-full rounded-t-lg overflow-hidden"
+                          className="absolute bottom-0 w-full rounded-t-lg overflow-hidden transition-[filter] duration-200 group-hover:brightness-110"
                           style={{
                             background: isToday
                               ? 'linear-gradient(180deg, var(--primary), oklch(0.62 0 52))'
@@ -372,8 +372,8 @@ export function AnalyticsPage() {
                       <span
                         key={di}
                         className={cn(
-                          'flex-1 aspect-square rounded-sm min-w-4 transition-all cursor-default',
-                          'hover:ring-1 hover:ring-primary/50 hover:scale-110 hover:z-10 relative',
+                          'flex-1 aspect-square rounded-sm min-w-4 transition-all duration-150 cursor-default',
+                          'hover:ring-1 hover:ring-primary/50 hover:scale-110 hover:shadow-[0_0_8px_color-mix(in_oklch,var(--primary)_55%,transparent)] hover:z-10 relative',
                           HEATMAP_LEVELS[val]?.bg ?? HEATMAP_LEVELS[0].bg,
                         )}
                         onMouseEnter={() => setHeatmapHover({ week: wi, day: di, val })}
