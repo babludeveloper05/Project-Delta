@@ -17,6 +17,7 @@ import {
   Target,
   Zap,
   Timer,
+  BarChart3,
 } from 'lucide-react';
 import { QUIZZES } from '@/lib/data/seed';
 import { useDelta, type QuizAttempt, type TabId } from '@/lib/store/delta';
@@ -165,6 +166,27 @@ export function TestsPage() {
     ? quiz.questions.reduce((s, q, i) => s + (answers[i] === q.correctIndex ? 0 : 1), 0)
     : 0;
   const accuracyPct = resultTotal > 0 ? Math.round((resultScore / resultTotal) * 100) : 0;
+
+  // Per-difficulty accuracy breakdown for the result screen (Round 10).
+  // Pure client-side computation over `answers` + the quiz's questions array;
+  // no store changes, no API calls.
+  const difficultyBreakdown = useMemo(() => {
+    if (!quiz) return [];
+    const levels = ['Foundation', 'Intermediate', 'Advanced'] as const;
+    return levels.map((level) => {
+      const indices: number[] = [];
+      quiz.questions.forEach((q, i) => {
+        if (q.difficulty === level) indices.push(i);
+      });
+      const total = indices.length;
+      const correct = indices.reduce(
+        (s, i) => s + (answers[i] === quiz.questions[i].correctIndex ? 1 : 0),
+        0,
+      );
+      const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
+      return { level, total, correct, accuracy };
+    });
+  }, [quiz, answers]);
 
   return (
     <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
@@ -463,6 +485,75 @@ export function TestsPage() {
                 <div>
                   <p className="text-lg font-bold text-foreground tabular-nums leading-none">{fmtElapsed(elapsed)}</p>
                   <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Time</p>
+                </div>
+              </GlassCard>
+            </motion.div>
+
+            {/* Difficulty breakdown — per-level accuracy (Round 10) */}
+            <motion.div variants={itemVariants}>
+              <GlassCard className="p-4 sm:p-5 space-y-4">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="size-4 text-primary" />
+                  <h3 className="text-sm font-semibold text-foreground">Difficulty Breakdown</h3>
+                  <span className="text-xs text-muted-foreground font-normal hidden sm:inline">
+                    accuracy by level
+                  </span>
+                </div>
+                <div className="space-y-3">
+                  {difficultyBreakdown.map((row, idx) => {
+                    const isFoundation = row.level === 'Foundation';
+                    const isIntermediate = row.level === 'Intermediate';
+                    const barClass = isFoundation
+                      ? 'bg-success'
+                      : isIntermediate
+                        ? 'bg-warning'
+                        : 'bg-destructive';
+                    const textClass = isFoundation
+                      ? 'text-success'
+                      : isIntermediate
+                        ? 'text-warning'
+                        : 'text-destructive';
+                    const empty = row.total === 0;
+                    return (
+                      <motion.div
+                        key={row.level}
+                        initial={{ opacity: 0, y: 8 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.3, delay: 0.1 + idx * 0.08, ease: 'easeOut' }}
+                        className="space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span
+                            className={cn('font-medium', empty ? 'text-muted-foreground' : textClass)}
+                          >
+                            {row.level}
+                          </span>
+                          <span className="text-muted-foreground tabular-nums">
+                            {empty ? '0/0 · —' : `${row.correct}/${row.total} · ${row.accuracy}%`}
+                          </span>
+                        </div>
+                        <div
+                          className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]"
+                          role="progressbar"
+                          aria-label={`${row.level} accuracy`}
+                          aria-valuenow={empty ? 0 : row.accuracy}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                        >
+                          {empty ? (
+                            <div className="h-full w-full rounded-full bg-muted/30" />
+                          ) : (
+                            <motion.div
+                              className={cn('h-full rounded-full', barClass)}
+                              initial={{ width: 0 }}
+                              animate={{ width: `${row.accuracy}%` }}
+                              transition={{ duration: 0.6, delay: 0.2 + idx * 0.08, ease: 'easeOut' }}
+                            />
+                          )}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </div>
               </GlassCard>
             </motion.div>

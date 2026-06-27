@@ -115,10 +115,13 @@ export function AnalyticsPage() {
 
         {/* ── Study time overview ─────────────────── */}
         <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <GlassCard className="delta-shine p-4 relative overflow-hidden">
+          <GlassCard className="delta-shine delta-card-hover p-4 relative overflow-hidden">
             <div className="absolute -right-4 -top-4 size-16 rounded-full opacity-15" style={{ background: 'radial-gradient(circle, var(--primary), transparent 70%)' }} />
             {/* Custom layout (instead of <Stat>) so the value can use
-                `.delta-text-gradient` for a subtle foreground→primary lift. */}
+                `.delta-text-gradient` for a subtle foreground→primary lift.
+                Also carries `.delta-gradient-text` (primary→foreground) and
+                `.delta-tick` (re-triggered via `key={totalMinutes}` when the
+                underlying source changes — R10-D polish). */}
             <div className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1.5 text-muted-foreground">
                 <span className="[&_svg]:size-3.5 [&_svg]:shrink-0">
@@ -127,32 +130,41 @@ export function AnalyticsPage() {
                 <span className="text-xs font-medium uppercase tracking-wider">Total hours</span>
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-xl font-bold tabular-nums leading-tight delta-text-gradient">
+                <span
+                  key={totalMinutes}
+                  className="text-xl font-bold tabular-nums leading-tight delta-text-gradient delta-gradient-text delta-tick"
+                >
                   {animatedHours.toFixed(1)}
                 </span>
               </div>
             </div>
           </GlassCard>
-          <GlassCard className="p-4">
+          <GlassCard className="delta-card-hover p-4">
             <Stat
               label="Avg daily"
               value={`${Math.round(animatedAvgDaily)}m`}
               icon={<Calendar className="size-3.5" />}
+              valueClassName="delta-tick"
+              valueKey={avgDaily}
             />
           </GlassCard>
-          <GlassCard className="p-4">
+          <GlassCard className="delta-card-hover p-4">
             <Stat
               label="Streak"
               value={`${Math.round(animatedStreak)}`}
               delta="days"
               icon={<Flame className="size-3.5" />}
+              valueClassName="delta-tick"
+              valueKey={streak}
             />
           </GlassCard>
-          <GlassCard className="p-4">
+          <GlassCard className="delta-card-hover p-4">
             <Stat
               label="Accuracy"
               value={`${Math.round(animatedAccuracy)}%`}
               icon={<Target className="size-3.5" />}
+              valueClassName="delta-tick"
+              valueKey={accuracy}
             />
           </GlassCard>
         </motion.div>
@@ -252,14 +264,16 @@ export function AnalyticsPage() {
                   <p className="text-[11px] text-muted-foreground mt-0.5">+320 today</p>
                 </div>
 
-                {/* Next milestone — skeleton placeholder (computing). */}
+                {/* Next milestone — skeleton placeholder (computing).
+                    `.delta-shimmer` (R10-D) layers a diagonal foreground-tinted
+                    sweep alongside the existing `.delta-skeleton`. */}
                 <div className="rounded-xl p-3 bg-white/[0.03] border border-border/40">
                   <div className="flex items-center gap-2 mb-2">
                     <Target className="size-3.5 text-muted-foreground" />
                     <span className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Next milestone</span>
                   </div>
-                  <div className="delta-skeleton h-3 w-3/4 mb-2" />
-                  <div className="delta-skeleton h-2.5 w-1/2" />
+                  <div className="delta-skeleton delta-shimmer h-3 w-3/4 mb-2" />
+                  <div className="delta-skeleton delta-shimmer h-2.5 w-1/2" />
                 </div>
               </div>
             </GlassCard>

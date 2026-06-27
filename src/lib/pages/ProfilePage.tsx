@@ -15,7 +15,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useDelta } from '@/lib/store/delta';
-import { cn } from '@/lib/delta-utils';
+import { cn, dateKey } from '@/lib/delta-utils';
 import { useAnimatedNumber } from '@/hooks/use-animated-number';
 import { fmtRelative } from '@/lib/data/seed';
 import { Time } from '@/components/Time';
@@ -50,7 +50,7 @@ const itemVariants = {
 
 export function ProfilePage() {
   const store = useDelta();
-  const { profile, streak, xp, quizAttempts, studySessions, setTab } = store;
+  const { profile, streak, xp, quizAttempts, studySessions, studyDays, setTab } = store;
   const firstName = profile.name.split(' ')[0];
   const rank = LEADERBOARD.find((e) => e.isYou)?.rank ?? 4;
   const joinDate = new Date(profile.joinedAt).toLocaleDateString('en-US', {
@@ -67,60 +67,32 @@ export function ProfilePage() {
   const animatedStreak = useAnimatedNumber(streak, 800);
   const animatedHours = useAnimatedNumber(totalFocusMinutes / 60, 900);
 
-  // ── Streak heatmap data (deterministic 30-day grid) ───────────────
-  // Derives a stable "activity level" per day for the last 30 days from
-  // streak, studySessions, and quizAttempts. The level (0..4) drives the
-  // cell opacity. Uses a deterministic PRNG (mulberry32) seeded by streak
-  // so the pattern is stable across renders (avoids hydration mismatches
-  // that would arise from Math.random()).
+  // ── Streak heatmap data (R10-C — real per-day minutes) ─────────────
+  // Reads the persisted `studyDays: Record<dateStr, minutes>` map for the
+  // last 30 days (oldest→newest). Each cell carries the raw minute total
+  // plus a 0..4 intensity level driven by the same thresholds the
+  // StudyCalendar widget uses, so the two views stay visually consistent.
+  // For a fresh user (`studyDays === {}`) every cell is 0/level 0 — this
+  // is correct: no synthetic filler.
   const heatmap = useMemo(() => {
-    // mulberry32 — deterministic PRNG, returns a function that yields 0..1
-    const makeRand = (seed: number) => {
-      let a = seed >>> 0;
-      return () => {
-        a |= 0; a = (a + 0x6D2B79F5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-      };
-    };
-    const rand = makeRand(streak * 2654435761);
-
-    // Bucket real user activity by day (last 30 days, oldest→newest).
-    const now = Date.now();
-    const dayMs = 24 * 60 * 60 * 1000;
-    const buckets: { count: number; isToday: boolean }[] = [];
+    const DAY = 24 * 60 * 60 * 1000;
+    const todayMid = new Date();
+    todayMid.setHours(0, 0, 0, 0);
+    const todayMs = todayMid.getTime();
+    const cells: { minutes: number; level: number; isToday: boolean; date: Date }[] = [];
     for (let i = 29; i >= 0; i--) {
-      buckets.push({ count: 0, isToday: i === 0 });
+      const d = new Date(todayMs - i * DAY);
+      const k = dateKey(d);
+      const minutes = studyDays[k] ?? 0;
+      const level =
+        minutes <= 0 ? 0 :
+        minutes <= 30 ? 1 :
+        minutes <= 60 ? 2 :
+        minutes <= 90 ? 3 : 4;
+      cells.push({ minutes, level, isToday: i === 0, date: d });
     }
-    const within30 = (ts: number) => ts >= now - 30 * dayMs;
-    const bucketIdx = (ts: number) => 29 - Math.floor((now - ts) / dayMs);
-
-    for (const s of studySessions) {
-      if (!within30(s.completedAt)) continue;
-      const idx = bucketIdx(s.completedAt);
-      if (idx >= 0 && idx < 30) buckets[idx].count++;
-    }
-    for (const q of quizAttempts) {
-      if (!within30(q.takenAt)) continue;
-      const idx = bucketIdx(q.takenAt);
-      if (idx >= 0 && idx < 30) buckets[idx].count++;
-    }
-
-    // Convert raw counts to a 0..4 activity level.
-    // The most recent `streak` days are guaranteed at least level 2 (current
-    // streak); real activity (sessions + quizzes) lifts further; small
-    // deterministic noise fills the gaps so the grid looks organic.
-    return buckets.map((b, i) => {
-      const daysAgo = 29 - i;
-      const streakBoost = daysAgo < streak ? 2 : 0;
-      const activityBoost =
-        b.count >= 3 ? 4 : b.count === 2 ? 3 : b.count === 1 ? 2 : 0;
-      const noise = Math.floor(rand() * 2); // 0 or 1
-      const level = Math.min(4, Math.max(streakBoost, activityBoost) + (activityBoost > 0 ? noise : 0));
-      return { ...b, level };
-    });
-  }, [streak, studySessions, quizAttempts]);
+    return cells;
+  }, [studyDays]);
 
   const activeDays = heatmap.filter((d) => d.level > 0).length;
   const [hoveredDay, setHoveredDay] = useState<number | null>(null);
@@ -320,12 +292,10 @@ export function ProfilePage() {
                           <p className="text-[0.65rem] font-semibold text-foreground">
                             {d.isToday ? 'Today' : `${30 - i} days ago`}
                           </p>
-                          <p className="text-[0.6rem] text-muted-foreground">
-                            {d.level === 0
-                              ? 'No activity'
-                              : d.level >= 3
-                                ? 'High activity'
-                                : 'Some activity'}
+                          <p className="text-[0.6rem] text-muted-foreground tabular-nums">
+                            {d.minutes > 0
+                              ? `${d.minutes} min studied`
+                              : 'No activity'}
                           </p>
                         </div>
                       )}

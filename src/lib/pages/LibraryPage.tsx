@@ -52,7 +52,7 @@ function VideoCard({ v, index = 0 }: { v: VideoItem; index?: number }) {
       style={{ ['--di' as any]: Math.min(index, 8) }}
     >
     <GlassCard
-      className="delta-lit-edge delta-card-press hover:-translate-y-0.5 transition-transform overflow-hidden group cursor-pointer flex flex-col h-full"
+      className="delta-lit-edge delta-card-press delta-card-hover hover:-translate-y-0.5 transition-transform overflow-hidden group cursor-pointer flex flex-col h-full"
     >
       {/* Thumbnail with gradient + pattern */}
       <div
@@ -196,6 +196,13 @@ export function LibraryPage() {
             title="Library"
             subtitle={`${VIDEOS.length} video lessons and lectures`}
             icon={<BookOpen className="size-5" />}
+            right={
+              // R10-D — prominent total-resource-count badge in the header,
+              // styled with `.delta-gradient-text` (primary→foreground clip).
+              <span className="text-2xl font-bold tabular-nums delta-gradient-text">
+                {VIDEOS.length}
+              </span>
+            }
           />
         </motion.div>
 
@@ -230,6 +237,12 @@ export function LibraryPage() {
             />
           </div>
         </motion.div>
+
+        {/* R10-D — glowing primary divider between the filter controls and
+            the resource grid. Only rendered when there are videos to show. */}
+        {filteredVideos.length > 0 && (
+          <div className="delta-divider-glow" aria-hidden="true" />
+        )}
 
         {/* ── Video grid ─────────────────────────── */}
         {filteredVideos.length === 0 ? (

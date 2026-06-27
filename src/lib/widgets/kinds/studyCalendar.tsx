@@ -7,10 +7,6 @@ import { cn, dateKey, parseDateKey } from '@/lib/delta-utils';
 interface DayActivity {
   minutes: number;
   sessions: number;
-  /** Minutes from study timer sessions. */
-  studyMinutes: number;
-  /** Minutes from quiz attempts (≈15 min each). */
-  quizMinutes: number;
 }
 
 interface StudyCalendarData {
@@ -113,14 +109,14 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
     const firstOfMonth = new Date(viewYear, viewMonth, 1);
     const startOffset = firstOfMonth.getDay(); // 0=Sun..6=Sat
     const gridStart = new Date(viewYear, viewMonth, 1 - startOffset);
-    const rows: { date: Date; key: string; inMonth: boolean; isToday: boolean; minutes: number; sessions: number; studyMinutes: number; quizMinutes: number; intensity: number }[][] = [];
+    const rows: { date: Date; key: string; inMonth: boolean; isToday: boolean; minutes: number; sessions: number; intensity: number }[][] = [];
     for (let w = 0; w < 6; w++) {
       const row: typeof rows[number] = [];
       for (let d = 0; d < 7; d++) {
         const date = new Date(gridStart);
         date.setDate(gridStart.getDate() + w * 7 + d);
         const key = dateKey(date);
-        const act = activityByDate[key] ?? { minutes: 0, sessions: 0, studyMinutes: 0, quizMinutes: 0 };
+        const act = activityByDate[key] ?? { minutes: 0, sessions: 0 };
         const isToday =
           date.getFullYear() === today.getFullYear() &&
           date.getMonth() === today.getMonth() &&
@@ -132,8 +128,6 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
           isToday,
           minutes: act.minutes,
           sessions: act.sessions,
-          studyMinutes: act.studyMinutes ?? 0,
-          quizMinutes: act.quizMinutes ?? 0,
           intensity: intensityFor(act.minutes),
         });
       }
@@ -333,19 +327,17 @@ export function StudyCalendarWidget({ data }: StudyCalendarWidgetProps) {
 
             {selectedCell.minutes > 0 ? (
               <>
-                {/* Summary */}
+                {/* Summary — total minutes + session count (R10-C: dropped
+                    the study-vs-quiz split since studyDays is a single
+                    accumulated number per day). */}
                 <p className="text-[0.65rem] text-muted-foreground tabular-nums">
-                  {selectedCell.minutes} min · {selectedCell.sessions} session{selectedCell.sessions !== 1 ? 's' : ''}
+                  {selectedCell.minutes} min studied
                 </p>
-                {/* Mini breakdown */}
-                <div className="space-y-0.5 border-t border-white/5 pt-1.5">
+                {selectedCell.sessions > 0 && (
                   <p className="text-[0.6rem] text-muted-foreground tabular-nums">
-                    Study sessions: {selectedCell.studyMinutes} min
+                    {selectedCell.sessions} session{selectedCell.sessions !== 1 ? 's' : ''}
                   </p>
-                  <p className="text-[0.6rem] text-muted-foreground tabular-nums">
-                    Quiz attempts: {selectedCell.quizMinutes} min
-                  </p>
-                </div>
+                )}
               </>
             ) : (
               <p className="text-[0.65rem] text-muted-foreground italic">

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { uid, computeSm2Schedule, type Sm2Schedule } from '@/lib/delta-utils';
+import { uid, computeSm2Schedule, dateKey, type Sm2Schedule } from '@/lib/delta-utils';
 
 /**
  * Round 7 — onboarding → personalized seed.
@@ -115,6 +115,15 @@ interface DeltaState {
   goals: Goal[]; // persisted — GoalTracker widget state
   flashcardDeckProgress: FlashcardDeckProgress; // persisted — Round 7 multi-deck progress
   flashcardSchedules: Record<string, Sm2Schedule>; // persisted — Round 8 SM-2 per-card schedule
+  /**
+   * Round 10 (R10-C) — per-day study minutes, keyed by 'YYYY-MM-DD'.
+   * Single source of truth for the Profile heatmap and the StudyCalendar
+   * widget. Written by `recordStudySession` (real session minutes) and
+   * `recordQuizAttempt` (5 min per attempt — quizzes count as study time).
+   * Replaces the synthetic 120-day activity pattern previously generated
+   * inline in HomePage/ProfilePage.
+   */
+  studyDays: Record<string, number>; // persisted — R10-C per-day study minutes
   onboarded: boolean; demoMode: boolean;
   setTab: (t: TabId) => void;
   cycleTab: (d: number) => void;
@@ -205,6 +214,7 @@ export const useDelta = create<DeltaState>()(
   ],
   flashcardDeckProgress: {},
   flashcardSchedules: {},
+  studyDays: {}, // R10-C — per-day study minutes, keyed by 'YYYY-MM-DD'
   streak: 47, xp: 12840, onboarded: true, demoMode: false,
 
   setTab: (t) => { const s=get(); if(s.activeTab===t) return; const c=TAB_ORDER.indexOf(s.activeTab), n=TAB_ORDER.indexOf(t); set({activeTab:t,direction:n>c?1:-1}); },
@@ -228,10 +238,32 @@ export const useDelta = create<DeltaState>()(
   setActiveNote: (id) => set({activeNoteId:id}),
   upsertNote: (n) => set((s)=>{const exists=s.notes.some(x=>x.id===n.id); return{notes:exists?s.notes.map(x=>x.id===n.id?n:x):[n,...s.notes],activeNoteId:n.id};}),
   deleteNote: (id) => set((s)=>{const notes=s.notes.filter(x=>x.id!==id); return{notes,activeNoteId:s.activeNoteId===id?notes[0]?.id??null:s.activeNoteId};}),
-  recordQuizAttempt: (a) => set((s)=>({quizAttempts:[a,...s.quizAttempts]})),
-  recordStudySession: (sess) => set((s) => ({
-    studySessions: [...s.studySessions, { ...sess, id: uid('ss') }].slice(-200), // cap at 200 entries
-  })),
+  recordQuizAttempt: (a) => set((s) => {
+    // R10-C — credit 5 minutes of study time to the day the quiz was taken.
+    // Quizzes count as study time; this keeps the heatmap/calendar accurate
+    // for users who mainly take quizzes rather than running the timer.
+    const dayKey = dateKey(new Date(a.takenAt));
+    return {
+      quizAttempts: [a, ...s.quizAttempts],
+      studyDays: {
+        ...s.studyDays,
+        [dayKey]: (s.studyDays[dayKey] ?? 0) + 5,
+      },
+    };
+  }),
+  recordStudySession: (sess) => set((s) => {
+    // R10-C — accumulate the session's real minutes into studyDays for the
+    // day the session completed. Uses sess.completedAt (always Date.now()
+    // from the StudyTimer, but kept generic for accuracy).
+    const dayKey = dateKey(new Date(sess.completedAt));
+    return {
+      studySessions: [...s.studySessions, { ...sess, id: uid('ss') }].slice(-200), // cap at 200 entries
+      studyDays: {
+        ...s.studyDays,
+        [dayKey]: (s.studyDays[dayKey] ?? 0) + sess.minutes,
+      },
+    };
+  }),
   toggleGoal: (id) => set((s) => ({
     goals: s.goals.map((g) => (g.id === id ? { ...g, done: !g.done } : g)),
   })),
@@ -307,7 +339,7 @@ export const useDelta = create<DeltaState>()(
     }),
     {
       name: 'delta-store-v1',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => (typeof window !== 'undefined' ? window.localStorage : {
         getItem: () => null,
         setItem: () => undefined,
@@ -319,11 +351,21 @@ export const useDelta = create<DeltaState>()(
       // preserved (rather than silently dropped). After migration the
       // legacy field is left in memory for one render cycle (harmless —
       // no widget reads it after Round 7) and the new field takes over.
+      //
+      // v3 → v4 (R10-C): introduce the `studyDays` per-day study-minutes
+      // record. To avoid a regression where existing users would see an
+      // empty heatmap/calendar after the bump, we backfill `studyDays`
+      // from existing persisted activity — `studySessions` contributes its
+      // real `minutes` per `completedAt` day, and each `quizAttempt`
+      // contributes 5 minutes (matching the new `recordQuizAttempt`
+      // behavior). If there is no source data, `studyDays` defaults to
+      // `{}` (fresh user → empty heatmap is the correct behavior).
       migrate: (persisted: any, version: number) => {
-        if (version < 2 && persisted) {
+        if (!persisted) return persisted;
+        if (version < 2) {
           const legacy = persisted.flashcardProgress;
           if (legacy && (legacy.got > 0 || legacy.missed > 0 || legacy.reviewedCardIds?.length > 0)) {
-            return {
+            persisted = {
               ...persisted,
               flashcardDeckProgress: {
                 ...(persisted.flashcardDeckProgress ?? {}),
@@ -331,6 +373,22 @@ export const useDelta = create<DeltaState>()(
               },
             };
           }
+        }
+        if (version < 4) {
+          const studyDays: Record<string, number> = {};
+          const sessions: StudySession[] = Array.isArray(persisted.studySessions) ? persisted.studySessions : [];
+          for (const ss of sessions) {
+            if (!ss || typeof ss.completedAt !== 'number' || typeof ss.minutes !== 'number') continue;
+            const k = dateKey(new Date(ss.completedAt));
+            studyDays[k] = (studyDays[k] ?? 0) + ss.minutes;
+          }
+          const quizzes: QuizAttempt[] = Array.isArray(persisted.quizAttempts) ? persisted.quizAttempts : [];
+          for (const qa of quizzes) {
+            if (!qa || typeof qa.takenAt !== 'number') continue;
+            const k = dateKey(new Date(qa.takenAt));
+            studyDays[k] = (studyDays[k] ?? 0) + 5;
+          }
+          persisted = { ...persisted, studyDays };
         }
         return persisted;
       },
@@ -345,6 +403,7 @@ export const useDelta = create<DeltaState>()(
         goals: s.goals,
         flashcardDeckProgress: s.flashcardDeckProgress,
         flashcardSchedules: s.flashcardSchedules,
+        studyDays: s.studyDays,
         streak: s.streak,
         xp: s.xp,
         onboarded: s.onboarded,

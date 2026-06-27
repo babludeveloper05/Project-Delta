@@ -28,6 +28,7 @@ import {
 import { renderMarkdown } from '@/lib/markdown';
 import { fmtRelative } from '@/lib/data/seed';
 import { Time } from '@/components/Time';
+import { useAnimatedNumber } from '@/hooks/use-animated-number';
 
 /* ------------------------------------------------------------------ */
 /*  Constants                                                          */
@@ -57,10 +58,23 @@ function NoteEditor({ note }: { note: Note }) {
   const [body, setBody] = useState(note.body);
   const [tag, setTag] = useState(note.tag);
   const wordCount = body.trim().split(/\s+/).filter(Boolean).length;
+  const charCount = body.length;
+  // 200 wpm is the standard reading-speed estimate for prose.
+  const readingTime = Math.max(1, Math.round(wordCount / 200));
+  // Smoothly animate the word count whenever it changes (count-up).
+  const animatedWordCount = useAnimatedNumber(wordCount, 400);
 
   // Save status: 'idle' | 'saving' | 'saved'
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Re-render every 5s so the "Saved · X ago" relative-time string stays
+  // fresh after the user stops typing (fmtRelative is computed at render).
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 5000);
+    return () => clearInterval(id);
+  }, []);
 
   const commitEdit = useCallback(
     (patch: Partial<Note>) => {
@@ -115,27 +129,6 @@ function NoteEditor({ note }: { note: Note }) {
             </GhostButton>
           ))}
           <div className="flex-1" />
-          <span className="text-[0.65rem] text-muted-foreground tabular-nums">
-            {wordCount} words
-          </span>
-          {/* Save status indicator */}
-          <span className={cn(
-            'inline-flex items-center gap-1 text-[0.65rem] tabular-nums transition-opacity',
-            saveStatus === 'idle' ? 'opacity-0' : 'opacity-100',
-            saveStatus === 'saving' ? 'text-muted-foreground' : 'text-success',
-          )}>
-            {saveStatus === 'saving' ? (
-              <>
-                <Loader2 className="size-2.5 animate-spin" />
-                Saving…
-              </>
-            ) : (
-              <>
-                <Check className="size-2.5" />
-                Saved
-              </>
-            )}
-          </span>
           <IconButton
             label={note.pinned ? 'Unpin' : 'Pin'}
             size={7}
@@ -167,6 +160,31 @@ function NoteEditor({ note }: { note: Note }) {
           rows={14}
           className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2 text-sm text-foreground font-mono placeholder:text-muted-foreground resize-y outline-none focus:border-primary/50"
         />
+
+        {/* Stats bar — live word/char/reading-time + last-saved indicator */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground pt-2 border-t border-border/50">
+          <span className="tabular-nums">
+            {Math.round(animatedWordCount)} words
+          </span>
+          <span aria-hidden="true" className="opacity-50">·</span>
+          <span className="tabular-nums">{charCount} chars</span>
+          <span aria-hidden="true" className="opacity-50">·</span>
+          <span className="tabular-nums whitespace-nowrap">{readingTime} min read</span>
+          <span aria-hidden="true" className="opacity-50">·</span>
+          <span className="inline-flex items-center gap-1 tabular-nums whitespace-nowrap">
+            {saveStatus === 'saving' ? (
+              <>
+                <Loader2 className="size-2.5 animate-spin" />
+                Saving…
+              </>
+            ) : (
+              <>
+                <Check className="size-2.5 text-success" />
+                Saved · {fmtRelative(note.updatedAt)}
+              </>
+            )}
+          </span>
+        </div>
       </GlassCard>
 
       {/* Live preview */}

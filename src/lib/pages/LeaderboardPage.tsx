@@ -128,7 +128,7 @@ export function LeaderboardPage() {
                   {/* Podium block */}
                   <div
                     className={cn(
-                      'w-20 sm:w-24 rounded-t-xl flex items-center justify-center border-t-2',
+                      'w-20 sm:w-24 rounded-t-xl flex items-center justify-center border-t-2 delta-card-hover',
                       podiumHeights[i],
                       is1st
                         ? 'bg-primary/30'
@@ -148,6 +148,9 @@ export function LeaderboardPage() {
             })}
           </div>
         </motion.div>
+
+        {/* ── Divider between podium and full rankings ── */}
+        <div className="delta-divider-glow" aria-hidden="true" />
 
         {/* ── Full ranking table ─────────────────── */}
         <motion.div variants={itemVariants}>
@@ -169,6 +172,9 @@ export function LeaderboardPage() {
                     <span className={cn(
                       'w-8 text-center text-sm font-bold tabular-nums',
                       entry.rank <= 3 ? 'text-primary' : 'text-muted-foreground',
+                      // Highlight the user's rank with a primary→foreground gradient
+                      // when they're in the top 10 (R10-D polish).
+                      isYou && entry.rank <= 10 && 'delta-gradient-text',
                     )}>
                       {entry.rank}
                     </span>
@@ -184,9 +190,13 @@ export function LeaderboardPage() {
                       )}>
                         {entry.name}
                         {isYou && (
-                          <span className="ml-2 text-[0.6rem] font-bold text-primary-foreground bg-primary px-1.5 py-0.5 rounded-full uppercase tracking-wider">
-                            You
-                          </span>
+                          <>
+                            {/* Pulsing primary glow dot — "you are here" indicator (R10-D). */}
+                            <span className="delta-glow-dot align-middle ml-2 mr-0.5" aria-hidden="true" />
+                            <span className="ml-1 text-[0.6rem] font-bold text-primary-foreground bg-primary px-1.5 py-0.5 rounded-full uppercase tracking-wider">
+                              You
+                            </span>
+                          </>
                         )}
                       </p>
                       <p className="text-xs text-muted-foreground">{entry.handle}</p>

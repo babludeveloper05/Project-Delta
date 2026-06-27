@@ -12,6 +12,12 @@ export interface StatProps {
   accent?: boolean;
   icon?: ReactNode;
   className?: string;
+  /** className applied to the value span (e.g. `delta-tick` for a bounce). */
+  valueClassName?: string;
+  /** When provided, used as the React `key` on the value span so changing
+      the source value remounts the span and re-triggers `valueClassName`
+      CSS animations (e.g. `delta-tick`). */
+  valueKey?: string | number;
 }
 
 export function Stat({
@@ -21,6 +27,8 @@ export function Stat({
   accent,
   icon,
   className,
+  valueClassName,
+  valueKey,
 }: StatProps) {
   return (
     <div className={cn('flex flex-col gap-0.5', className)}>
@@ -37,9 +45,11 @@ export function Stat({
       {/* Value row */}
       <div className="flex items-baseline gap-2">
         <span
+          key={valueKey}
           className={cn(
             'text-xl font-bold tabular-nums leading-tight',
             accent ? 'text-primary' : 'text-foreground',
+            valueClassName,
           )}
         >
           {value}

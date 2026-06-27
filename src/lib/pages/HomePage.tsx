@@ -169,48 +169,24 @@ function dataFor(widget: DashboardWidget, store: ReturnType<typeof useDelta.getS
     }
 
     case 'studyCalendar': {
-      // Build a per-day activity map covering ~120 days so the calendar is
-      // populated for any month the user navigates to within the recent past.
-      // Combines: (a) a deterministic synthetic pattern so the demo always
-      // looks alive, (b) real persisted study sessions, (c) real quiz
-      // attempts (counted as ~15 min each). Deterministic (no Math.random)
-      // so the map is stable across renders — important to avoid hydration
-      // drift and re-computation churn.
-      const DAY = 24 * 60 * 60 * 1000;
-      const todayMidnight = new Date();
-      todayMidnight.setHours(0, 0, 0, 0);
-      const todayMs = todayMidnight.getTime();
-      const activityByDate: Record<string, { minutes: number; sessions: number; studyMinutes: number; quizMinutes: number }> = {};
-      for (let off = 119; off >= 0; off--) {
-        const d = new Date(todayMs - off * DAY);
-        const key = dateKey(d);
-        // Deterministic pseudo-random wave — stable across renders.
-        const wave = Math.sin(off * 1.7) * Math.cos(off * 0.55);
-        const base = 30 + Math.round(((wave + 1) / 2) * 90); // 30..120
-        const isRest = off % 9 === 0; // occasional full rest day
-        const isLight = off % 6 === 0; // occasional light day
-        const minutes = isRest ? 0 : isLight ? Math.round(base * 0.4) : base;
-        // Synthetic split: ~70% study, ~30% quiz
-        const studyMinutes = minutes > 0 ? Math.round(minutes * 0.7) : 0;
-        const quizMinutes = minutes > 0 ? minutes - studyMinutes : 0;
-        activityByDate[key] = {
-          minutes,
-          sessions: minutes > 90 ? 2 : minutes > 0 ? 1 : 0,
-          studyMinutes,
-          quizMinutes,
-        };
+      // R10-C — `studyDays` is now the single source of truth for per-day
+      // study minutes. The widget reads `activityByDate[key]` for whatever
+      // month it is currently rendering, so we just project studyDays (plus
+      // a per-day session count from `studySessions`) into the map. Days
+      // with no entry fall back to the widget's default `{ minutes: 0,
+      // sessions: 0 }`. The previous synthetic 120-day pattern is gone —
+      // a fresh user sees an empty calendar, which is correct behavior.
+      const activityByDate: Record<string, { minutes: number; sessions: number }> = {};
+      for (const [k, minutes] of Object.entries(store.studyDays)) {
+        activityByDate[k] = { minutes, sessions: 0 };
       }
-      // Overlay real persisted study sessions.
+      // Tally real session counts per day (the minutes themselves come from
+      // studyDays; sessions are just the count of completed pomodoros).
       for (const ss of store.studySessions) {
-        const key = dateKey(new Date(ss.completedAt));
-        const e = activityByDate[key] ?? { minutes: 0, sessions: 0, studyMinutes: 0, quizMinutes: 0 };
-        activityByDate[key] = { minutes: e.minutes + ss.minutes, sessions: e.sessions + 1, studyMinutes: e.studyMinutes + ss.minutes, quizMinutes: e.quizMinutes };
-      }
-      // Overlay real quiz attempts (~15 min each).
-      for (const qa of store.quizAttempts) {
-        const key = dateKey(new Date(qa.takenAt));
-        const e = activityByDate[key] ?? { minutes: 0, sessions: 0, studyMinutes: 0, quizMinutes: 0 };
-        activityByDate[key] = { minutes: e.minutes + 15, sessions: e.sessions + 1, studyMinutes: e.studyMinutes, quizMinutes: e.quizMinutes + 15 };
+        const k = dateKey(new Date(ss.completedAt));
+        const e = activityByDate[k] ?? { minutes: 0, sessions: 0 };
+        e.sessions += 1;
+        activityByDate[k] = e;
       }
       return { activityByDate, streak: store.streak };
     }

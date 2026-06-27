@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { Award, Check, Lock } from 'lucide-react';
 import { ACHIEVEMENTS, fmtDate } from '@/lib/data/seed';
-import { tint } from '@/lib/delta-utils';
+import { cn, tint } from '@/lib/delta-utils';
 import { useAnimatedNumber } from '@/hooks/use-animated-number';
 import { Time } from '@/components/Time';
 import {
@@ -35,6 +35,17 @@ const RARITY_VARIANT: Record<string, 'default' | 'primary' | 'warning' | 'danger
   legendary: 'danger',
 };
 
+// R10-D — rarity rank used to identify the rarest unlocked achievement.
+// Ties broken by most recent `unlockedAt`. The rarest unlocked icon gets
+// `.delta-float` for a subtle spotlight float. Purely derived from existing
+// data — no state, no data-flow change.
+const RARITY_RANK: Record<string, number> = {
+  common: 0,
+  rare: 1,
+  epic: 2,
+  legendary: 3,
+};
+
 /* ------------------------------------------------------------------ */
 /*  AchievementsPage                                                   */
 /* ------------------------------------------------------------------ */
@@ -45,6 +56,15 @@ export function AchievementsPage() {
 
   // Animated count-up for the headline "unlocked" stat (R8-A polish).
   const animatedUnlocked = useAnimatedNumber(unlocked.length, 700);
+
+  // R10-D — id of the rarest unlocked achievement (highest rarity rank,
+  // ties broken by most recent unlock). Used to apply `.delta-float`.
+  const rarestUnlockedId = unlocked.length > 0
+    ? [...unlocked].sort((a, b) =>
+        (RARITY_RANK[b.rarity] ?? 0) - (RARITY_RANK[a.rarity] ?? 0) ||
+        (b.unlockedAt ?? 0) - (a.unlockedAt ?? 0)
+      )[0].id
+    : null;
 
   return (
     <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
@@ -67,7 +87,7 @@ export function AchievementsPage() {
         <motion.div variants={itemVariants} className="grid grid-cols-3 gap-3">
           <GlassCard className="p-3 text-center">
             <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Unlocked</p>
-            <p className="text-2xl font-bold delta-text-gradient tabular-nums leading-tight mt-1">
+            <p className="text-2xl font-bold delta-text-gradient delta-gradient-text tabular-nums leading-tight mt-1">
               {Math.round(animatedUnlocked)}
             </p>
           </GlassCard>
@@ -98,7 +118,7 @@ export function AchievementsPage() {
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
               {unlocked.map((a, i) => (
                 <div key={a.id} className="delta-fade-in-up" style={{ ['--di' as any]: Math.min(i, 8) }}>
-                  <GlassCard className="delta-shimmer-sweep delta-lit-edge delta-card-press hover:-translate-y-0.5 transition-transform hover:shadow-[0_8px_24px_-8px_color-mix(in_oklch,var(--warning)_45%,transparent)] p-4 text-center space-y-3 h-full">
+                  <GlassCard className="delta-shimmer-sweep delta-lit-edge delta-card-press delta-card-hover hover:-translate-y-0.5 transition-transform hover:shadow-[0_8px_24px_-8px_color-mix(in_oklch,var(--warning)_45%,transparent)] p-4 text-center space-y-3 h-full">
                     {/* Unlocked checkmark badge */}
                     <span
                       aria-label="Unlocked"
@@ -107,9 +127,18 @@ export function AchievementsPage() {
                       <Check className="size-3" />
                     </span>
 
-                    {/* Icon with colored background */}
+                    {/* R10-D — pulsing primary glow dot at top-left, mirrors
+                        the checkmark at top-right as a "live/unlocked"
+                        indicator (vs locked cards which have neither). */}
+                    <span className="delta-glow-dot absolute top-3 left-3" aria-hidden="true" />
+
+                    {/* Icon with colored background. The rarest unlocked
+                        achievement's icon gets `.delta-float` (R10-D). */}
                     <div
-                      className="mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl"
+                      className={cn(
+                        'mx-auto flex items-center justify-center size-14 rounded-2xl text-2xl',
+                        a.id === rarestUnlockedId && 'delta-float',
+                      )}
                       style={{ backgroundColor: tint(a.color, 0.15) }}
                     >
                       {a.icon}
