@@ -1,0 +1,696 @@
+     1→'use client';
+     2→
+     3→import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+     4→import { motion, AnimatePresence } from 'framer-motion';
+     5→import {
+     6→  Clock,
+     7→  ChevronLeft,
+     8→  ChevronRight,
+     9→  CheckCircle2,
+    10→  XCircle,
+    11→  Trophy,
+    12→  Play,
+    13→  RotateCcw,
+    14→  Filter,
+    15→  ChevronDown,
+    16→  ChevronUp,
+    17→  Target,
+    18→  Zap,
+    19→  Timer,
+    20→  BarChart3,
+    21→} from 'lucide-react';
+    22→import { QUIZZES } from '@/lib/data/seed';
+    23→import { useDelta, type QuizAttempt, type TabId } from '@/lib/store/delta';
+    24→import { cn, clamp, range } from '@/lib/delta-utils';
+    25→import {
+    26→  GlassCard,
+    27→  SectionTitle,
+    28→  Badge,
+    29→  ProgressBar,
+    30→  PrimaryButton,
+    31→  GhostButton,
+    32→  Stat,
+    33→  ProgressRing,
+    34→} from '@/lib/delta-ui';
+    35→
+    36→/* ------------------------------------------------------------------ */
+    37→/*  Types & constants                                                  */
+    38→/* ------------------------------------------------------------------ */
+    39→
+    40→type Mode = 'list' | 'active' | 'result';
+    41→
+    42→const containerVariants = {
+    43→  hidden: {},
+    44→  show: { transition: { staggerChildren: 0.06 } },
+    45→};
+    46→
+    47→const itemVariants = {
+    48→  hidden: { opacity: 0, y: 12 },
+    49→  show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
+    50→};
+    51→
+    52→/* ------------------------------------------------------------------ */
+    53→/*  TestsPage                                                          */
+    54→/* ------------------------------------------------------------------ */
+    55→
+    56→export function TestsPage() {
+    57→  const store = useDelta();
+    58→  const { quizAttempts, recordQuizAttempt, addXp } = store;
+    59→
+    60→  const [mode, setMode] = useState<Mode>('list');
+    61→  const [activeQuizIdx, setActiveQuizIdx] = useState(0);
+    62→  const [currentQ, setCurrentQ] = useState(0);
+    63→  const [answers, setAnswers] = useState<(number | null)[]>([]);
+    64→  const [elapsed, setElapsed] = useState(0);
+    65→  const [resultScore, setResultScore] = useState(0);
+    66→  const [resultTotal, setResultTotal] = useState(0);
+    67→  // Result-mode review controls
+    68→  const [difficultyFilter, setDifficultyFilter] = useState<'' | 'Foundation' | 'Intermediate' | 'Advanced'>('');
+    69→  const [showIncorrectOnly, setShowIncorrectOnly] = useState(false);
+    70→  const [collapsedSet, setCollapsedSet] = useState<Set<number>>(new Set());
+    71→  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    72→
+    73→  const quiz = QUIZZES[activeQuizIdx];
+    74→
+    75→  // Filtered quizzes for difficulty
+    76→  const filteredQuizzes = useMemo(() => {
+    77→    if (!difficultyFilter) return QUIZZES;
+    78→    return QUIZZES.filter((q) => q.questions.some((q2) => q2.difficulty === difficultyFilter));
+    79→  }, [difficultyFilter]);
+    80→
+    81→  // Best score & attempt count per quiz
+    82→  const quizStats = useMemo(() => {
+    83→    const map = new Map<string, { best: number; attempts: number }>();
+    84→    for (const a of quizAttempts) {
+    85→      const entry = map.get(a.quizId) ?? { best: 0, attempts: 0 };
+    86→      entry.attempts++;
+    87→      if (a.score > entry.best) entry.best = a.score;
+    88→      map.set(a.quizId, entry);
+    89→    }
+    90→    return map;
+    91→  }, [quizAttempts]);
+    92→
+    93→  // ── Start quiz ────────────────────────────────────
+    94→  const startQuiz = useCallback((idx: number) => {
+    95→    setActiveQuizIdx(idx);
+    96→    setCurrentQ(0);
+    97→    setAnswers(new Array(QUIZZES[idx].questions.length).fill(null));
+    98→    setElapsed(0);
+    99→    setShowIncorrectOnly(false);
+   100→    setCollapsedSet(new Set());
+   101→    setMode('active');
+   102→  }, []);
+   103→
+   104→  // Timer
+   105→  useEffect(() => {
+   106→    if (mode === 'active') {
+   107→      timerRef.current = setInterval(() => setElapsed((e) => e + 1), 1000);
+   108→    }
+   109→    return () => {
+   110→      if (timerRef.current) clearInterval(timerRef.current);
+   111→    };
+   112→  }, [mode]);
+   113→
+   114→  // ── Submit quiz ───────────────────────────────────
+   115→  const submitQuiz = useCallback(() => {
+   116→    if (timerRef.current) clearInterval(timerRef.current);
+   117→    const q = QUIZZES[activeQuizIdx];
+   118→    const score = q.questions.reduce(
+   119→      (s, question, i) => s + (answers[i] === question.correctIndex ? 1 : 0),
+   120→      0,
+   121→    );
+   122→    const total = q.questions.length;
+   123→    setResultScore(score);
+   124→    setResultTotal(total);
+   125→
+   126→    const attempt: QuizAttempt = {
+   127→      quizId: q.id,
+   128→      score,
+   129→      total,
+   130→      takenAt: Date.now(),
+   131→    };
+   132→    recordQuizAttempt(attempt);
+   133→    addXp(score * 20); // 20 XP per correct answer
+   134→    setMode('result');
+   135→  }, [activeQuizIdx, answers, recordQuizAttempt, addXp]);
+   136→
+   137→  // ── Format elapsed ────────────────────────────────
+   138→  const fmtElapsed = (s: number) => {
+   139→    const m = Math.floor(s / 60);
+   140→    const sec = s % 60;
+   141→    return `${m}:${sec.toString().padStart(2, '0')}`;
+   142→  };
+   143→
+   144→  // ── Result-mode review helpers ────────────────────
+   145→  const toggleCollapsed = (i: number) => {
+   146→    setCollapsedSet((prev) => {
+   147→      const next = new Set(prev);
+   148→      if (next.has(i)) next.delete(i);
+   149→      else next.add(i);
+   150→      return next;
+   151→    });
+   152→  };
+   153→  const allCollapsed = collapsedSet.size === quiz?.questions.length;
+   154→  const expandAll = () => setCollapsedSet(new Set());
+   155→  const collapseAll = () => setCollapsedSet(new Set(quiz?.questions.map((_, i) => i) ?? []));
+   156→
+   157→  // Filtered review list (incorrect-only when toggled)
+   158→  const reviewQuestions = useMemo(() => {
+   159→    if (!quiz) return [];
+   160→    return quiz.questions
+   161→      .map((q, i) => ({ q, i, userAnswer: answers[i], correct: answers[i] === q.correctIndex }))
+   162→      .filter((entry) => (showIncorrectOnly ? !entry.correct : true));
+   163→  }, [quiz, answers, showIncorrectOnly]);
+   164→
+   165→  const incorrectCount = quiz
+   166→    ? quiz.questions.reduce((s, q, i) => s + (answers[i] === q.correctIndex ? 0 : 1), 0)
+   167→    : 0;
+   168→  const accuracyPct = resultTotal > 0 ? Math.round((resultScore / resultTotal) * 100) : 0;
+   169→
+   170→  // Per-difficulty accuracy breakdown for the result screen (Round 10).
+   171→  // Pure client-side computation over `answers` + the quiz's questions array;
+   172→  // no store changes, no API calls.
+   173→  const difficultyBreakdown = useMemo(() => {
+   174→    if (!quiz) return [];
+   175→    const levels = ['Foundation', 'Intermediate', 'Advanced'] as const;
+   176→    return levels.map((level) => {
+   177→      const indices: number[] = [];
+   178→      quiz.questions.forEach((q, i) => {
+   179→        if (q.difficulty === level) indices.push(i);
+   180→      });
+   181→      const total = indices.length;
+   182→      const correct = indices.reduce(
+   183→        (s, i) => s + (answers[i] === quiz.questions[i].correctIndex ? 1 : 0),
+   184→        0,
+   185→      );
+   186→      const accuracy = total > 0 ? Math.round((correct / total) * 100) : 0;
+   187→      return { level, total, correct, accuracy };
+   188→    });
+   189→  }, [quiz, answers]);
+   190→
+   191→  return (
+   192→    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+   193→      <AnimatePresence mode="wait">
+   194→        {/* ════════════════════════════════════════════ */}
+   195→        {/* LIST MODE                                    */}
+   196→        {/* ════════════════════════════════════════════ */}
+   197→        {mode === 'list' && (
+   198→          <motion.div
+   199→            key="list"
+   200→            variants={containerVariants}
+   201→            initial="hidden"
+   202→            animate="show"
+   203→            className="space-y-6"
+   204→          >
+   205→            <motion.div variants={itemVariants}>
+   206→              <SectionTitle
+   207→                title="Tests"
+   208→                subtitle="Practice with quizzes and track your scores"
+   209→                icon={<Trophy className="size-5" />}
+   210→              />
+   211→            </motion.div>
+   212→
+   213→            {/* Difficulty filter chips */}
+   214→            <motion.div variants={itemVariants} className="flex items-center gap-2 flex-wrap">
+   215→              {(['', 'Foundation', 'Intermediate', 'Advanced'] as const).map((d) => {
+   216→                const isActive = difficultyFilter === d;
+   217→                const label = d || 'All';
+   218→                const variant =
+   219→                  d === 'Advanced' ? 'danger' :
+   220→                  d === 'Intermediate' ? 'warning' :
+   221→                  d === 'Foundation' ? 'success' : 'default';
+   222→                return (
+   223→                  <button
+   224→                    key={d || 'all'}
+   225→                    type="button"
+   226→                    onClick={() => setDifficultyFilter(d)}
+   227→                    className={cn(
+   228→                      'delta-focusable inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all',
+   229→                      isActive
+   230→                        ? d === 'Advanced'
+   231→                          ? 'border-destructive/50 bg-destructive/15 text-destructive'
+   232→                          : d === 'Intermediate'
+   233→                            ? 'border-warning/50 bg-warning/15 text-warning'
+   234→                            : d === 'Foundation'
+   235→                              ? 'border-success/50 bg-success/15 text-success'
+   236→                              : 'border-primary/50 bg-primary/15 text-primary'
+   237→                        : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/30',
+   238→                    )}
+   239→                  >
+   240→                    {label}
+   241→                  </button>
+   242→                );
+   243→              })}
+   244→            </motion.div>
+   245→
+   246→            <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+   247→              {filteredQuizzes.map((q) => {
+   248→                const idx = QUIZZES.indexOf(q);
+   249→                const stats = quizStats.get(q.id);
+   250→                return (
+   251→                  <GlassCard key={q.id} hover className="p-5 space-y-3">
+   252→                    <div>
+   253→                      <h3 className="text-sm font-semibold text-foreground">{q.title}</h3>
+   254→                      <p className="text-xs text-muted-foreground mt-1">{q.questions.length} questions</p>
+   255→                    </div>
+   256→
+   257→                    <div className="flex items-center gap-2 flex-wrap">
+   258→                      <Badge
+   259→                        variant={
+   260→                          q.difficulty === 'Advanced' ? 'danger' :
+   261→                          q.difficulty === 'Intermediate' ? 'warning' : 'success'
+   262→                        }
+   263→                        size="sm"
+   264→                      >
+   265→                        {q.difficulty}
+   266→                      </Badge>
+   267→                      <Badge variant="default" size="sm">{q.subject}</Badge>
+   268→                    </div>
+   269→
+   270→                    {stats && (
+   271→                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+   272→                        <span>Best: <span className="text-foreground font-semibold">{stats.best}/{q.questions.length}</span></span>
+   273→                        <span>·</span>
+   274→                        <span>{stats.attempts} attempt{stats.attempts !== 1 ? 's' : ''}</span>
+   275→                      </div>
+   276→                    )}
+   277→
+   278→                    <PrimaryButton className="w-full gap-2" onClick={() => startQuiz(idx)}>
+   279→                      <Play className="size-4" /> {stats ? 'Retake' : 'Start'}
+   280→                    </PrimaryButton>
+   281→                  </GlassCard>
+   282→                );
+   283→              })}
+   284→            </motion.div>
+   285→          </motion.div>
+   286→        )}
+   287→
+   288→        {/* ════════════════════════════════════════════ */}
+   289→        {/* ACTIVE MODE                                  */}
+   290→        {/* ════════════════════════════════════════════ */}
+   291→        {mode === 'active' && quiz && (
+   292→          <motion.div
+   293→            key="active"
+   294→            variants={containerVariants}
+   295→            initial="hidden"
+   296→            animate="show"
+   297→            className="space-y-6"
+   298→          >
+   299→            {/* Header */}
+   300→            <motion.div variants={itemVariants} className="flex items-center justify-between flex-wrap gap-3">
+   301→              <div>
+   302→                <h2 className="text-lg font-semibold text-foreground">{quiz.title}</h2>
+   303→                <p className="text-xs text-muted-foreground mt-0.5">
+   304→                  Question {currentQ + 1} of {quiz.questions.length}
+   305→                </p>
+   306→              </div>
+   307→              <div className="flex items-center gap-3">
+   308→                <GlassCard className="flex items-center gap-2 px-3 py-1.5">
+   309→                  <Clock className="size-3.5 text-primary" />
+   310→                  <span className="text-sm font-mono tabular-nums">{fmtElapsed(elapsed)}</span>
+   311→                </GlassCard>
+   312→                <GhostButton onClick={() => setMode('list')}>Exit</GhostButton>
+   313→              </div>
+   314→            </motion.div>
+   315→
+   316→            {/* Progress bar */}
+   317→            <motion.div variants={itemVariants}>
+   318→              <ProgressBar
+   319→                value={(currentQ + 1) / quiz.questions.length}
+   320→                height={4}
+   321→              />
+   322→            </motion.div>
+   323→
+   324→            {/* Question */}
+   325→            <motion.div
+   326→              key={currentQ}
+   327→              initial={{ opacity: 0, x: 20 }}
+   328→              animate={{ opacity: 1, x: 0 }}
+   329→              transition={{ duration: 0.25 }}
+   330→              className="space-y-4"
+   331→            >
+   332→              <GlassCard className="p-6">
+   333→                <p className="text-foreground leading-relaxed">{quiz.questions[currentQ].prompt}</p>
+   334→              </GlassCard>
+   335→
+   336→              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+   337→                {quiz.questions[currentQ].options.map((opt, i) => {
+   338→                  const selected = answers[currentQ] === i;
+   339→                  return (
+   340→                    <button
+   341→                      key={i}
+   342→                      type="button"
+   343→                      onClick={() => {
+   344→                        const next = [...answers];
+   345→                        next[currentQ] = i;
+   346→                        setAnswers(next);
+   347→                      }}
+   348→                      className={cn(
+   349→                        'delta-focusable text-left p-4 rounded-xl border transition-all duration-150',
+   350→                        selected
+   351→                          ? 'border-primary bg-primary/10 text-foreground'
+   352→                          : 'border-border bg-white/[0.03] text-foreground hover:border-primary/30 hover:bg-white/5',
+   353→                      )}
+   354→                    >
+   355→                      <span className="text-sm font-medium mr-2 text-muted-foreground">
+   356→                        {String.fromCharCode(65 + i)}.
+   357→                      </span>
+   358→                      <span className="text-sm">{opt}</span>
+   359→                    </button>
+   360→                  );
+   361→                })}
+   362→              </div>
+   363→            </motion.div>
+   364→
+   365→            {/* Dot navigator + nav buttons */}
+   366→            <motion.div variants={itemVariants} className="flex items-center justify-between flex-wrap gap-3">
+   367→              <div className="flex items-center gap-1.5">
+   368→                {range(quiz.questions.length).map((i) => (
+   369→                  <button
+   370→                    key={i}
+   371→                    type="button"
+   372→                    onClick={() => setCurrentQ(i)}
+   373→                    className={cn(
+   374→                      'size-2.5 rounded-full transition-colors',
+   375→                      i === currentQ
+   376→                        ? 'bg-primary'
+   377→                        : answers[i] !== null
+   378→                          ? 'bg-primary/40'
+   379→                          : 'bg-muted',
+   380→                    )}
+   381→                    aria-label={`Go to question ${i + 1}`}
+   382→                  />
+   383→                ))}
+   384→              </div>
+   385→
+   386→              <div className="flex items-center gap-2">
+   387→                <GhostButton
+   388→                  onClick={() => setCurrentQ(clamp(currentQ - 1, 0, quiz.questions.length - 1))}
+   389→                  disabled={currentQ === 0}
+   390→                >
+   391→                  <ChevronLeft className="size-4" /> Prev
+   392→                </GhostButton>
+   393→
+   394→                {currentQ < quiz.questions.length - 1 ? (
+   395→                  <PrimaryButton
+   396→                    onClick={() => setCurrentQ(currentQ + 1)}
+   397→                  >
+   398→                    Next <ChevronRight className="size-4" />
+   399→                  </PrimaryButton>
+   400→                ) : (
+   401→                  <PrimaryButton
+   402→                    onClick={submitQuiz}
+   403→                    disabled={answers.some((a) => a === null)}
+   404→                  >
+   405→                    Submit
+   406→                  </PrimaryButton>
+   407→                )}
+   408→              </div>
+   409→            </motion.div>
+   410→          </motion.div>
+   411→        )}
+   412→
+   413→        {/* ════════════════════════════════════════════ */}
+   414→        {/* RESULT MODE                                  */}
+   415→        {/* ════════════════════════════════════════════ */}
+   416→        {mode === 'result' && quiz && (
+   417→          <motion.div
+   418→            key="result"
+   419→            variants={containerVariants}
+   420→            initial="hidden"
+   421→            animate="show"
+   422→            className="space-y-6"
+   423→          >
+   424→            {/* Score circle + headline */}
+   425→            <motion.div
+   426→              variants={itemVariants}
+   427→              className="flex flex-col items-center gap-4 py-4"
+   428→            >
+   429→              <ProgressRing
+   430→                value={resultScore}
+   431→                max={resultTotal}
+   432→                size={140}
+   433→                stroke={10}
+   434→                label={`${resultScore}/${resultTotal}`}
+   435→              />
+   436→              <div className="text-center">
+   437→                <p className="text-xl font-bold text-foreground">
+   438→                  {resultScore === resultTotal
+   439→                    ? 'Perfect Score! 🎯'
+   440→                    : resultScore >= resultTotal * 0.7
+   441→                      ? 'Great job!'
+   442→                      : resultScore >= resultTotal * 0.5
+   443→                        ? 'Good effort!'
+   444→                        : 'Keep practicing!'}
+   445→                </p>
+   446→                <p className="text-sm text-muted-foreground mt-1">
+   447→                  +{resultScore * 20} XP earned · {fmtElapsed(elapsed)}
+   448→                </p>
+   449→              </div>
+   450→            </motion.div>
+   451→
+   452→            {/* Summary metrics row */}
+   453→            <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+   454→              <GlassCard className="p-3 flex items-center gap-3">
+   455→                <span className="grid place-items-center size-9 rounded-lg bg-success/15 text-success shrink-0">
+   456→                  <CheckCircle2 className="size-4" />
+   457→                </span>
+   458→                <div>
+   459→                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{resultScore}</p>
+   460→                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Correct</p>
+   461→                </div>
+   462→              </GlassCard>
+   463→              <GlassCard className="p-3 flex items-center gap-3">
+   464→                <span className="grid place-items-center size-9 rounded-lg bg-destructive/15 text-destructive shrink-0">
+   465→                  <XCircle className="size-4" />
+   466→                </span>
+   467→                <div>
+   468→                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{incorrectCount}</p>
+   469→                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Wrong</p>
+   470→                </div>
+   471→              </GlassCard>
+   472→              <GlassCard className="p-3 flex items-center gap-3">
+   473→                <span className="grid place-items-center size-9 rounded-lg bg-primary/15 text-primary shrink-0">
+   474→                  <Target className="size-4" />
+   475→                </span>
+   476→                <div>
+   477→                  <p className="text-lg font-bold delta-text-gradient tabular-nums leading-none">{accuracyPct}%</p>
+   478→                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Accuracy</p>
+   479→                </div>
+   480→              </GlassCard>
+   481→              <GlassCard className="p-3 flex items-center gap-3">
+   482→                <span className="grid place-items-center size-9 rounded-lg bg-warning/15 text-warning shrink-0">
+   483→                  <Timer className="size-4" />
+   484→                </span>
+   485→                <div>
+   486→                  <p className="text-lg font-bold text-foreground tabular-nums leading-none">{fmtElapsed(elapsed)}</p>
+   487→                  <p className="text-[0.65rem] text-muted-foreground uppercase tracking-wider mt-1">Time</p>
+   488→                </div>
+   489→              </GlassCard>
+   490→            </motion.div>
+   491→
+   492→            {/* Difficulty breakdown — per-level accuracy (Round 10) */}
+   493→            <motion.div variants={itemVariants}>
+   494→              <GlassCard className="p-4 sm:p-5 space-y-4">
+   495→                <div className="flex items-center gap-2">
+   496→                  <BarChart3 className="size-4 text-primary" />
+   497→                  <h3 className="text-sm font-semibold text-foreground">Difficulty Breakdown</h3>
+   498→                  <span className="text-xs text-muted-foreground font-normal hidden sm:inline">
+   499→                    accuracy by level
+   500→                  </span>
+   501→                </div>
+   502→                <div className="space-y-3">
+   503→                  {difficultyBreakdown.map((row, idx) => {
+   504→                    const isFoundation = row.level === 'Foundation';
+   505→                    const isIntermediate = row.level === 'Intermediate';
+   506→                    const barClass = isFoundation
+   507→                      ? 'bg-success'
+   508→                      : isIntermediate
+   509→                        ? 'bg-warning'
+   510→                        : 'bg-destructive';
+   511→                    const textClass = isFoundation
+   512→                      ? 'text-success'
+   513→                      : isIntermediate
+   514→                        ? 'text-warning'
+   515→                        : 'text-destructive';
+   516→                    const empty = row.total === 0;
+   517→                    return (
+   518→                      <motion.div
+   519→                        key={row.level}
+   520→                        initial={{ opacity: 0, y: 8 }}
+   521→                        animate={{ opacity: 1, y: 0 }}
+   522→                        transition={{ duration: 0.3, delay: 0.1 + idx * 0.08, ease: 'easeOut' }}
+   523→                        className="space-y-1.5"
+   524→                      >
+   525→                        <div className="flex items-center justify-between gap-2 text-xs">
+   526→                          <span
+   527→                            className={cn('font-medium', empty ? 'text-muted-foreground' : textClass)}
+   528→                          >
+   529→                            {row.level}
+   530→                          </span>
+   531→                          <span className="text-muted-foreground tabular-nums">
+   532→                            {empty ? '0/0 · —' : `${row.correct}/${row.total} · ${row.accuracy}%`}
+   533→                          </span>
+   534→                        </div>
+   535→                        <div
+   536→                          className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]"
+   537→                          role="progressbar"
+   538→                          aria-label={`${row.level} accuracy`}
+   539→                          aria-valuenow={empty ? 0 : row.accuracy}
+   540→                          aria-valuemin={0}
+   541→                          aria-valuemax={100}
+   542→                        >
+   543→                          {empty ? (
+   544→                            <div className="h-full w-full rounded-full bg-muted/30" />
+   545→                          ) : (
+   546→                            <motion.div
+   547→                              className={cn('h-full rounded-full', barClass)}
+   548→                              initial={{ width: 0 }}
+   549→                              animate={{ width: `${row.accuracy}%` }}
+   550→                              transition={{ duration: 0.6, delay: 0.2 + idx * 0.08, ease: 'easeOut' }}
+   551→                            />
+   552→                          )}
+   553→                        </div>
+   554→                      </motion.div>
+   555→                    );
+   556→                  })}
+   557→                </div>
+   558→              </GlassCard>
+   559→            </motion.div>
+   560→
+   561→            {/* Per-question review */}
+   562→            <motion.div variants={itemVariants} className="space-y-3">
+   563→              {/* Review header + controls */}
+   564→              <div className="flex items-center justify-between flex-wrap gap-2">
+   565→                <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+   566→                  <Zap className="size-4 text-primary" />
+   567→                  Review
+   568→                  <span className="text-xs text-muted-foreground font-normal">
+   569→                    ({reviewQuestions.length} of {quiz.questions.length})
+   570→                  </span>
+   571→                </h3>
+   572→                <div className="flex items-center gap-2 flex-wrap">
+   573→                  {/* Expand/collapse all */}
+   574→                  <GhostButton
+   575→                    className="text-xs gap-1.5"
+   576→                    onClick={allCollapsed ? expandAll : collapseAll}
+   577→                  >
+   578→                    {allCollapsed ? (
+   579→                      <>
+   580→                        <ChevronUp className="size-3.5" /> Expand all
+   581→                      </>
+   582→                    ) : (
+   583→                      <>
+   584→                        <ChevronDown className="size-3.5" /> Collapse all
+   585→                      </>
+   586→                    )}
+   587→                  </GhostButton>
+   588→                  {/* Incorrect-only filter — only meaningful if there are wrong answers */}
+   589→                  {incorrectCount > 0 && (
+   590→                    <GhostButton
+   591→                      active={showIncorrectOnly}
+   592→                      className="text-xs gap-1.5"
+   593→                      onClick={() => setShowIncorrectOnly((v) => !v)}
+   594→                    >
+   595→                      <Filter className="size-3.5" />
+   596→                      {showIncorrectOnly ? 'Showing incorrect' : 'Incorrect only'}
+   597→                    </GhostButton>
+   598→                  )}
+   599→                </div>
+   600→              </div>
+   601→
+   602→              {/* Empty state when filter hides everything */}
+   603→              {reviewQuestions.length === 0 && (
+   604→                <GlassCard className="p-6 text-center">
+   605→                  <CheckCircle2 className="size-6 text-success mx-auto mb-2" />
+   606→                  <p className="text-sm text-foreground font-medium">All correct!</p>
+   607→                  <p className="text-xs text-muted-foreground mt-1">
+   608→                    No incorrect answers to review.
+   609→                  </p>
+   610→                </GlassCard>
+   611→              )}
+   612→
+   613→              <AnimatePresence mode="popLayout">
+   614→                {reviewQuestions.map(({ q, i, userAnswer, correct }) => {
+   615→                  const collapsed = collapsedSet.has(i);
+   616→                  return (
+   617→                    <motion.div
+   618→                      key={q.id}
+   619→                      layout
+   620→                      initial={{ opacity: 0, y: 8 }}
+   621→                      animate={{ opacity: 1, y: 0 }}
+   622→                      exit={{ opacity: 0, y: -8 }}
+   623→                      transition={{ duration: 0.2 }}
+   624→                    >
+   625→                      <GlassCard className="p-4 space-y-2">
+   626→                        {/* Question header row — clickable to expand/collapse */}
+   627→                        <button
+   628→                          type="button"
+   629→                          onClick={() => toggleCollapsed(i)}
+   630→                          className="delta-focusable w-full flex items-start gap-2 text-left rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+   631→                          aria-label={collapsed ? 'Expand explanation' : 'Collapse explanation'}
+   632→                        >
+   633→                          {correct ? (
+   634→                            <CheckCircle2 className="size-4 text-success shrink-0 mt-0.5" />
+   635→                          ) : (
+   636→                            <XCircle className="size-4 text-destructive shrink-0 mt-0.5" />
+   637→                          )}
+   638→                          <p className="text-sm text-foreground flex-1">{q.prompt}</p>
+   639→                          {/* Round 8 — per-question difficulty badge (was quiz-level) */}
+   640→                          <Badge
+   641→                            variant={
+   642→                              q.difficulty === 'Advanced' ? 'danger' :
+   643→                              q.difficulty === 'Intermediate' ? 'warning' : 'success'
+   644→                            }
+   645→                            size="sm"
+   646→                            className="shrink-0"
+   647→                          >
+   648→                            {q.difficulty}
+   649→                          </Badge>
+   650→                          {collapsed ? (
+   651→                            <ChevronDown className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+   652→                          ) : (
+   653→                            <ChevronUp className="size-4 text-muted-foreground shrink-0 mt-0.5" />
+   654→                          )}
+   655→                        </button>
+   656→                        {/* Detail — hidden when collapsed */}
+   657→                        {!collapsed && (
+   658→                          <div className="pl-6 space-y-1">
+   659→                            <p className="text-xs text-muted-foreground">
+   660→                              Your answer:{' '}
+   661→                              <span className={correct ? 'text-success' : 'text-destructive'}>
+   662→                                {userAnswer !== null ? q.options[userAnswer] : '—'}
+   663→                              </span>
+   664→                            </p>
+   665→                            {!correct && (
+   666→                              <p className="text-xs text-muted-foreground">
+   667→                                Correct:{' '}
+   668→                                <span className="text-success">{q.options[q.correctIndex]}</span>
+   669→                              </p>
+   670→                            )}
+   671→                            <p className="text-xs text-muted-foreground/70 italic pt-1 border-t border-white/5">
+   672→                              {q.explanation}
+   673→                            </p>
+   674→                          </div>
+   675→                        )}
+   676→                      </GlassCard>
+   677→                    </motion.div>
+   678→                  );
+   679→                })}
+   680→              </AnimatePresence>
+   681→            </motion.div>
+   682→
+   683→            {/* Actions */}
+   684→            <motion.div variants={itemVariants} className="flex items-center gap-3">
+   685→              <PrimaryButton className="gap-2" onClick={() => startQuiz(activeQuizIdx)}>
+   686→                <RotateCcw className="size-4" /> Retake
+   687→              </PrimaryButton>
+   688→              <GhostButton onClick={() => setMode('list')}>Back to tests</GhostButton>
+   689→            </motion.div>
+   690→          </motion.div>
+   691→        )}
+   692→      </AnimatePresence>
+   693→    </div>
+   694→  );
+   695→}
+   696→

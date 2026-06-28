@@ -663,6 +663,128 @@
     border: 0;
   }
 
+  /* Round 11 (R11-C) — additional polish utilities */
+
+  /* Animated aurora gradient background — slow ambient atmosphere for page
+     wrappers or hero sections. 2-3 radial gradients using primary + warning
+     tints, with a 24s background-position loop. Low opacities (4-10%) so it
+     reads as ambient atmosphere, not a loud background. Layered atop the
+     existing `.ambient` shell background. */
+  @keyframes delta-aurora {
+    0%, 100% { background-position: 0% 0%, 100% 100%, 50% 50%; }
+    50%      { background-position: 30% 20%, 70% 80%, 60% 40%; }
+  }
+  .delta-aurora {
+    background-image:
+      radial-gradient(60% 50% at 10% 10%, color-mix(in oklch, var(--primary) 10%, transparent), transparent 70%),
+      radial-gradient(50% 40% at 90% 90%, color-mix(in oklch, var(--warning) 8%, transparent), transparent 70%),
+      radial-gradient(70% 60% at 50% 50%, color-mix(in oklch, var(--primary) 4%, transparent), transparent 80%);
+    background-size: 200% 200%, 200% 200%, 200% 200%;
+    background-position: 0% 0%, 100% 100%, 50% 50%;
+    background-repeat: no-repeat;
+    animation: delta-aurora 24s ease-in-out infinite;
+  }
+
+  /* Animated underline that grows from left to right on hover. Apply to
+     section titles, nav-like text labels, or any inline text element. Uses
+     a `::after` pseudo-element with `transform: scaleX(0) → scaleX(1)` and
+     `transform-origin: left`; the gradient goes primary → primary-50%-transparent
+     so the underline "fades" as it extends. */
+  .delta-underline-grow {
+    position: relative;
+  }
+  .delta-underline-grow::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    height: 2px;
+    background: linear-gradient(90deg,
+      var(--primary),
+      color-mix(in oklch, var(--primary) 50%, transparent));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.3s ease;
+    pointer-events: none;
+  }
+  .delta-underline-grow:hover::after {
+    transform: scaleX(1);
+  }
+
+  /* Thin horizontal line with a shimmering light sweep traveling across it.
+     The line itself is `var(--border)`; the shine is `var(--primary)`. Use
+     as a decorative divider between sections. The sweep uses a 3s ease-in-out
+     infinite loop on `background-position`. */
+  @keyframes delta-shine-line {
+    0%   { background-position: -150% 0; }
+    100% { background-position:  250% 0; }
+  }
+  .delta-shine-line {
+    position: relative;
+    height: 1px;
+    width: 100%;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .delta-shine-line::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg,
+      transparent 30%,
+      color-mix(in oklch, var(--primary) 80%, transparent) 50%,
+      transparent 70%);
+    background-size: 200% 100%;
+    background-position: -150% 0;
+    animation: delta-shine-line 3s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  /* Card hover lift — stronger than `.delta-card-hover` (which is border-glow
+     focused at -2px + 8px shadow). This one is shadow + lift focused:
+     `translateY(-4px)` + a soft drop shadow that grows (`0 12px 40px -12px`
+     primary-tinted). Apply to interactive cards (quiz cards, video cards,
+     chapter cards, setting rows). */
+  .delta-hover-lift {
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  .delta-hover-lift:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 40px -12px color-mix(in oklch, var(--primary) 25%, transparent);
+  }
+
+  /* Quick pronounced scale "pop" for value-change emphasis moments. Apply
+     via React `key` remount (like `.delta-tick`) on stat numbers / toggles /
+     badge counts when they change. The animation fires once on mount.
+
+     Note on differentiation: the spec said delta-tick-pop = "1 → 1.15 → 1
+     over 0.25s" and claimed .delta-tick is "1 → 1.05 → 1" — but the actual
+     existing .delta-tick keyframes are 1 → 1.15 → 1 @ 300ms. To make
+     .delta-tick-pop genuinely "more pronounced" per the spec's intent, the
+     peak is bumped to 1.25 (clearly bigger than .delta-tick's 1.15) and
+     the duration is 250ms (50ms faster than .delta-tick's 300ms). */
+  @keyframes delta-tick-pop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(1.25); }
+    100% { transform: scale(1); }
+  }
+  .delta-tick-pop {
+    animation: delta-tick-pop 250ms ease-out;
+  }
+
+  /* Subtle background grid pattern with a primary-tinted glow, for empty
+     background areas or as a page backdrop accent. Very low opacity primary
+     grid lines (6% tint) at 32px spacing + a radial glow at center. */
+  .delta-grid-glow {
+    background-image:
+      linear-gradient(color-mix(in oklch, var(--primary) 6%, transparent) 1px, transparent 1px),
+      linear-gradient(90deg, color-mix(in oklch, var(--primary) 6%, transparent) 1px, transparent 1px),
+      radial-gradient(60% 50% at 50% 50%, color-mix(in oklch, var(--primary) 8%, transparent), transparent 70%);
+    background-size: 32px 32px, 32px 32px, 100% 100%;
+    background-position: 0 0, 0 0, center;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .delta-marquee,
     .delta-live-dot,
@@ -689,7 +811,15 @@
     .delta-gradient-text,
     .delta-glow-dot,
     .delta-tick,
-    .delta-divider-glow {
+    .delta-divider-glow,
+    .delta-aurora,
+    .delta-underline-grow,
+    .delta-underline-grow::after,
+    .delta-shine-line,
+    .delta-shine-line::after,
+    .delta-hover-lift,
+    .delta-tick-pop,
+    .delta-grid-glow {
       animation: none !important;
       transition: none !important;
       filter: none !important;

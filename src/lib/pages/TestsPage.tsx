@@ -18,6 +18,7 @@ import {
   Zap,
   Timer,
   BarChart3,
+  Hourglass,
 } from 'lucide-react';
 import { QUIZZES } from '@/lib/data/seed';
 import { useDelta, type QuizAttempt, type TabId } from '@/lib/store/delta';
@@ -68,7 +69,20 @@ export function TestsPage() {
   const [difficultyFilter, setDifficultyFilter] = useState<'' | 'Foundation' | 'Intermediate' | 'Advanced'>('');
   const [showIncorrectOnly, setShowIncorrectOnly] = useState(false);
   const [collapsedSet, setCollapsedSet] = useState<Set<number>>(new Set());
+  // Timed-mode state — countdown timer with auto-submit (R11-A).
+  // `timedMode` is toggled on the list screen; `timeLimit`/`remaining` are
+  // initialised per-quiz in `startQuiz` (90 sec/question); `timedOut` is set
+  // ONLY when the auto-submit fires (manual submit leaves it false).
+  const [timedMode, setTimedMode] = useState(false);
+  const [timeLimit, setTimeLimit] = useState(0);
+  const [remaining, setRemaining] = useState(0);
+  const [timedOut, setTimedOut] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Mirror of `remaining` kept in a ref so the timer interval can read the
+  // current value synchronously and decide whether to auto-submit. (Reading
+  // state inside the interval closure would be stale; using an updater
+  // callback wouldn't let us trigger submit after the new value is known.)
+  const remainingRef = useRef(0);
 
   const quiz = QUIZZES[activeQuizIdx];
 
@@ -98,21 +112,31 @@ export function TestsPage() {
     setElapsed(0);
     setShowIncorrectOnly(false);
     setCollapsedSet(new Set());
-    setMode('active');
-  }, []);
-
-  // Timer
-  useEffect(() => {
-    if (mode === 'active') {
-      timerRef.current = setInterval(() => setElapsed((e) => e + 1), 1000);
+    // Timed mode: 90 sec/question. Reset countdown + timeout flag.
+    // (When untimed, zero both so stale values from a previous timed
+    // attempt don't leak into the new one.)
+    if (timedMode) {
+      const limit = QUIZZES[idx].questions.length * 90;
+      setTimeLimit(limit);
+      setRemaining(limit);
+      remainingRef.current = limit;
+    } else {
+      setTimeLimit(0);
+      setRemaining(0);
+      remainingRef.current = 0;
     }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [mode]);
+    setTimedOut(false);
+    setMode('active');
+  }, [timedMode]);
 
   // ── Submit quiz ───────────────────────────────────
-  const submitQuiz = useCallback(() => {
+  // `opts.timedOut` is set true only by the auto-submit call inside the
+  // timer interval (when the countdown reaches 0); manual Submit-button
+  // calls omit it. We settle `timedOut` here (rather than via a separate
+  // setState in an effect) so the lint rule about synchronous setState
+  // inside effects stays happy. Defined before the timer effect so the
+  // effect's deps array can reference it without a TDZ error.
+  const submitQuiz = useCallback((opts?: { timedOut?: boolean }) => {
     if (timerRef.current) clearInterval(timerRef.current);
     const q = QUIZZES[activeQuizIdx];
     const score = q.questions.reduce(
@@ -122,6 +146,7 @@ export function TestsPage() {
     const total = q.questions.length;
     setResultScore(score);
     setResultTotal(total);
+    setTimedOut(Boolean(opts?.timedOut));
 
     const attempt: QuizAttempt = {
       quizId: q.id,
@@ -133,6 +158,32 @@ export function TestsPage() {
     addXp(score * 20); // 20 XP per correct answer
     setMode('result');
   }, [activeQuizIdx, answers, recordQuizAttempt, addXp]);
+
+  // Timer — count up `elapsed` always (used by the result-screen timing
+  // display in both modes); when in timed mode, also count down `remaining`.
+  // The interval is restarted when `mode`, `timedMode`, or `submitQuiz`
+  // changes. When the countdown hits 0 we call `submitQuiz({ timedOut: true })`
+  // *inside the interval callback* (not the effect body) — this both avoids
+  // the lint rule against synchronous setState in effects and lets us act on
+  // the freshly-computed `next` value rather than waiting a render cycle.
+  useEffect(() => {
+    if (mode === 'active') {
+      timerRef.current = setInterval(() => {
+        setElapsed((e) => e + 1);
+        if (timedMode) {
+          const next = Math.max(0, remainingRef.current - 1);
+          remainingRef.current = next;
+          setRemaining(next);
+          if (next === 0) {
+            submitQuiz({ timedOut: true });
+          }
+        }
+      }, 1000);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [mode, timedMode, submitQuiz]);
 
   // ── Format elapsed ────────────────────────────────
   const fmtElapsed = (s: number) => {
@@ -210,37 +261,55 @@ export function TestsPage() {
               />
             </motion.div>
 
-            {/* Difficulty filter chips */}
-            <motion.div variants={itemVariants} className="flex items-center gap-2 flex-wrap">
-              {(['', 'Foundation', 'Intermediate', 'Advanced'] as const).map((d) => {
-                const isActive = difficultyFilter === d;
-                const label = d || 'All';
-                const variant =
-                  d === 'Advanced' ? 'danger' :
-                  d === 'Intermediate' ? 'warning' :
-                  d === 'Foundation' ? 'success' : 'default';
-                return (
-                  <button
-                    key={d || 'all'}
-                    type="button"
-                    onClick={() => setDifficultyFilter(d)}
-                    className={cn(
-                      'delta-focusable inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all',
-                      isActive
-                        ? d === 'Advanced'
-                          ? 'border-destructive/50 bg-destructive/15 text-destructive'
-                          : d === 'Intermediate'
-                            ? 'border-warning/50 bg-warning/15 text-warning'
-                            : d === 'Foundation'
-                              ? 'border-success/50 bg-success/15 text-success'
-                              : 'border-primary/50 bg-primary/15 text-primary'
-                        : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/30',
-                    )}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+            {/* Difficulty filter chips + Timed-mode toggle */}
+            <motion.div variants={itemVariants} className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-2 flex-wrap">
+                {(['', 'Foundation', 'Intermediate', 'Advanced'] as const).map((d) => {
+                  const isActive = difficultyFilter === d;
+                  const label = d || 'All';
+                  const variant =
+                    d === 'Advanced' ? 'danger' :
+                    d === 'Intermediate' ? 'warning' :
+                    d === 'Foundation' ? 'success' : 'default';
+                  return (
+                    <button
+                      key={d || 'all'}
+                      type="button"
+                      onClick={() => setDifficultyFilter(d)}
+                      className={cn(
+                        'delta-focusable inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-all',
+                        isActive
+                          ? d === 'Advanced'
+                            ? 'border-destructive/50 bg-destructive/15 text-destructive'
+                            : d === 'Intermediate'
+                              ? 'border-warning/50 bg-warning/15 text-warning'
+                              : d === 'Foundation'
+                                ? 'border-success/50 bg-success/15 text-success'
+                                : 'border-primary/50 bg-primary/15 text-primary'
+                          : 'border-border text-muted-foreground hover:text-foreground hover:border-primary/30',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              {/* Timed-mode toggle — when ON, the next quiz started gets a
+                  countdown (90 sec/question). Badges on the cards below
+                  update to show each quiz's time limit. */}
+              <GhostButton
+                active={timedMode}
+                onClick={() => setTimedMode((v) => !v)}
+                aria-pressed={timedMode}
+                aria-label="Toggle timed mode"
+                className="gap-2 shrink-0"
+              >
+                <Hourglass className="size-4" />
+                <span>Timed</span>
+                {timedMode && (
+                  <span className="text-[0.6rem] uppercase tracking-wider opacity-80">90s/Q</span>
+                )}
+              </GhostButton>
             </motion.div>
 
             <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -265,6 +334,17 @@ export function TestsPage() {
                         {q.difficulty}
                       </Badge>
                       <Badge variant="default" size="sm">{q.subject}</Badge>
+                      {/* Timed-mode badge — shows this quiz's time limit (90s/Q)
+                          only while timed mode is toggled on. */}
+                      {timedMode && (
+                        <Badge
+                          size="sm"
+                          className="bg-warning/15 text-warning gap-1"
+                        >
+                          <Hourglass className="size-3" />
+                          Timed: {fmtElapsed(q.questions.length * 90)}
+                        </Badge>
+                      )}
                     </div>
 
                     {stats && (
@@ -305,10 +385,39 @@ export function TestsPage() {
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <GlassCard className="flex items-center gap-2 px-3 py-1.5">
-                  <Clock className="size-3.5 text-primary" />
-                  <span className="text-sm font-mono tabular-nums">{fmtElapsed(elapsed)}</span>
-                </GlassCard>
+                {timedMode ? (
+                  // Countdown timer — turns destructive + delta-pulse-glow at
+                  // ≤30s, gains a red ring at ≤10s. Uses `text-warning` for
+                  // the icon at >30s to visually distinguish from the untimed
+                  // count-up clock.
+                  <GlassCard
+                    className={cn(
+                      'flex items-center gap-2 px-3 py-1.5 transition-all',
+                      remaining <= 30 && 'delta-pulse-glow',
+                      remaining <= 10 && 'ring-2 ring-destructive/50',
+                    )}
+                  >
+                    <Timer
+                      className={cn(
+                        'size-3.5',
+                        remaining <= 30 ? 'text-destructive' : 'text-warning',
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        'text-sm font-mono tabular-nums',
+                        remaining <= 30 ? 'text-destructive' : 'text-foreground',
+                      )}
+                    >
+                      {fmtElapsed(remaining)}
+                    </span>
+                  </GlassCard>
+                ) : (
+                  <GlassCard className="flex items-center gap-2 px-3 py-1.5">
+                    <Clock className="size-3.5 text-primary" />
+                    <span className="text-sm font-mono tabular-nums">{fmtElapsed(elapsed)}</span>
+                  </GlassCard>
+                )}
                 <GhostButton onClick={() => setMode('list')}>Exit</GhostButton>
               </div>
             </motion.div>
@@ -399,7 +508,7 @@ export function TestsPage() {
                   </PrimaryButton>
                 ) : (
                   <PrimaryButton
-                    onClick={submitQuiz}
+                    onClick={() => submitQuiz()}
                     disabled={answers.some((a) => a === null)}
                   >
                     Submit
@@ -421,6 +530,23 @@ export function TestsPage() {
             animate="show"
             className="space-y-6"
           >
+            {/* Time's-up banner — only shown when auto-submitted due to timeout */}
+            {timedOut && (
+              <motion.div variants={itemVariants}>
+                <GlassCard className="p-3 flex items-center gap-3 ring-1 ring-destructive/30">
+                  <span className="grid place-items-center size-9 rounded-lg bg-destructive/15 text-destructive shrink-0">
+                    <Hourglass className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">⏱ Time's up!</p>
+                    <p className="text-xs text-muted-foreground">
+                      The quiz was submitted automatically when the countdown reached zero.
+                    </p>
+                  </div>
+                </GlassCard>
+              </motion.div>
+            )}
+
             {/* Score circle + headline */}
             <motion.div
               variants={itemVariants}
@@ -444,7 +570,19 @@ export function TestsPage() {
                         : 'Keep practicing!'}
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  +{resultScore * 20} XP earned · {fmtElapsed(elapsed)}
+                  {timedMode && timedOut ? (
+                    <>
+                      <span className="text-destructive font-medium">⏱ Time's up — submitted automatically</span>
+                      {' · +'}{resultScore * 20} XP
+                    </>
+                  ) : timedMode ? (
+                    <>
+                      Completed in {fmtElapsed(elapsed)} of {fmtElapsed(timeLimit)}
+                      {' · +'}{resultScore * 20} XP
+                    </>
+                  ) : (
+                    <>+{resultScore * 20} XP earned · {fmtElapsed(elapsed)}</>
+                  )}
                 </p>
               </div>
             </motion.div>

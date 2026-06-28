@@ -220,7 +220,7 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto delta-aurora">
       <motion.div
         variants={containerVariants}
         initial="hidden"
@@ -238,12 +238,12 @@ export function SettingsPage() {
 
         {/* ── Theme toggle ───────────────────────── */}
         <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
+          <GlassCard className="p-6 space-y-4 delta-hover-lift">
             <div className="flex items-center gap-2">
               <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
                 <Sun className="size-4" />
               </span>
-              <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+              <h3 className="text-sm font-semibold text-foreground delta-underline-grow">Appearance</h3>
             </div>
             <div className="grid grid-cols-3 gap-3">
               {THEME_OPTIONS.map((opt) => (
@@ -274,14 +274,14 @@ export function SettingsPage() {
 
         {/* ── Navigation customization ───────────── */}
         <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
+          <GlassCard className="p-6 space-y-4 delta-hover-lift">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
                   <GripVertical className="size-4" />
                 </span>
                 <div>
-                  <h3 className="text-sm font-semibold text-foreground">Navigation</h3>
+                  <h3 className="text-sm font-semibold text-foreground delta-underline-grow">Navigation</h3>
                   <p className="text-[11px] text-muted-foreground">Reorder and toggle tabs</p>
                 </div>
               </div>
@@ -363,13 +363,13 @@ export function SettingsPage() {
 
         {/* ── Notification preferences ───────────── */}
         <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
+          <GlassCard className="p-6 space-y-4 delta-hover-lift">
             <div className="flex items-center gap-2">
               <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
                 <Bell className="size-4" />
               </span>
               <div>
-                <h3 className="text-sm font-semibold text-foreground">Notifications</h3>
+                <h3 className="text-sm font-semibold text-foreground delta-underline-grow">Notifications</h3>
                 <p className="text-[11px] text-muted-foreground">Choose what to be notified about</p>
               </div>
             </div>
@@ -402,13 +402,13 @@ export function SettingsPage() {
 
         {/* ── Study preferences ──────────────────── */}
         <motion.div variants={itemVariants}>
-          <GlassCard className="p-6 space-y-4">
+          <GlassCard className="p-6 space-y-4 delta-hover-lift">
             <div className="flex items-center gap-2">
               <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
                 <Zap className="size-4" />
               </span>
               <div>
-                <h3 className="text-sm font-semibold text-foreground">Study Preferences</h3>
+                <h3 className="text-sm font-semibold text-foreground delta-underline-grow">Study Preferences</h3>
                 <p className="text-[11px] text-muted-foreground">Tune your learning experience</p>
               </div>
             </div>
@@ -524,7 +524,10 @@ export function SettingsPage() {
                   <HardDrive className="size-3" />
                   Local storage used
                 </span>
-                <span className="text-foreground font-mono tabular-nums">
+                <span
+                  key={storageBytes}
+                  className="text-foreground font-mono tabular-nums delta-tick-pop"
+                >
                   {formatBytes(storageBytes)} / 5 MB
                 </span>
               </div>
@@ -548,7 +551,15 @@ export function SettingsPage() {
                   key={item.label}
                   className="rounded-xl bg-white/[0.02] border border-border/40 px-3 py-2.5 text-center"
                 >
-                  <p className="text-lg font-bold tabular-nums" style={{ color: item.color }}>
+                  {/* R11-C — `.delta-tick-pop` fires a 250ms pronounced scale
+                      bounce when `item.count` changes. `key={item.count}` on
+                      the inner `<p>` remounts it on count change, re-triggering
+                      the animation. */}
+                  <p
+                    key={item.count}
+                    className="text-lg font-bold tabular-nums delta-tick-pop"
+                    style={{ color: item.color }}
+                  >
                     {item.count}
                   </p>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-wider">

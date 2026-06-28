@@ -1,0 +1,602 @@
+    56→/* ------------------------------------------------------------------ */
+    57→/*  Toggle switch (reusable)                                           */
+    58→/* ------------------------------------------------------------------ */
+    59→
+    60→function ToggleSwitch({ checked, onChange }: { checked: boolean; onChange: () => void }) {
+    61→  return (
+    62→    <button
+    63→      type="button"
+    64→      role="switch"
+    65→      aria-checked={checked}
+    66→      onClick={onChange}
+    67→      className={cn(
+    68→        'w-10 h-[22px] rounded-full transition-colors relative shrink-0 delta-focusable',
+    69→        checked ? 'bg-primary' : 'bg-white/10',
+    70→      )}
+    71→    >
+    72→      <span
+    73→        className={cn(
+    74→          'absolute top-[3px] size-4 rounded-full bg-white shadow-sm transition-transform duration-200',
+    75→          checked ? 'translate-x-[22px]' : 'translate-x-[3px]',
+    76→        )}
+    77→      />
+    78→    </button>
+    79→  );
+    80→}
+    81→
+    82→/* ------------------------------------------------------------------ */
+    83→/*  SettingsPage                                                       */
+    84→/* ------------------------------------------------------------------ */
+    85→
+    86→export function SettingsPage() {
+    87→  const store = useDelta();
+    88→  const {
+    89→    theme, setTheme, profile, setProfile, enabledTabs, setEnabledTabs,
+    90→    demoMode, setDemoMode, notes, doubtThreads, quizAttempts, studySessions,
+    91→    streak, xp, onboarded,
+    92→    setOnboarded,
+    93→    flashcardDeckProgress, resetAllFlashcardProgress,
+    94→    resetAllData,
+    95→  } = store;
+    96→
+    97→  // Profile editing
+    98→  const [editName, setEditName] = useState(profile.name);
+    99→  const [editBio, setEditBio] = useState(profile.bio);
+   100→  const [editing, setEditing] = useState(false);
+   101→
+   102→  // Local tabs ordering (clone from store)
+   103→  const [localTabs, setLocalTabs] = useState<TabId[]>(enabledTabs);
+   104→  const [tabsChanged, setTabsChanged] = useState(false);
+   105→
+   106→  // Notification preferences (local state)
+   107→  const [notifPrefs, setNotifPrefs] = useState({
+   108→    liveSessions: true,
+   109→    newDoubts: true,
+   110→    achievements: true,
+   111→    weeklyReport: false,
+   112→    studyReminders: true,
+   113→  });
+   114→
+   115→  // Study preferences (local state)
+   116→  const [studyPrefs, setStudyPrefs] = useState({
+   117→    autoPlayVideos: false,
+   118→    showTimer: true,
+   119→    reducedMotion: false,
+   120→    soundEffects: true,
+   121→  });
+   122→
+   123→  // ── Persistence: localStorage usage stats ────────────
+   124→  // Approximate the persisted size by serializing the same fields the store's
+   125→  // `partialize` writes. Computing this during render avoids the
+   126→  // `react-hooks/set-state-in-effect` lint rule and stays in sync with store
+   127→  // updates automatically. (The actual on-disk localStorage value may differ
+   128→  // slightly due to JSON spacing, but this is close enough for a settings display.)
+   129→  const [confirmReset, setConfirmReset] = useState(false);
+   130→  const storageBytes = useMemo(() => {
+   131→    const persisted = {
+   132→      profile, enabledTabs, doubtThreads, notes, quizAttempts,
+   133→      studySessions, streak, xp, onboarded, demoMode, theme,
+   134→      goals: store.goals,
+   135→      flashcardDeckProgress: store.flashcardDeckProgress,
+   136→    };
+   137→    try {
+   138→      return JSON.stringify(persisted).length;
+   139→    } catch {
+   140→      return 0;
+   141→    }
+   142→  }, [profile, enabledTabs, doubtThreads, notes, quizAttempts, studySessions, streak, xp, onboarded, demoMode, theme, store.goals, store.flashcardDeckProgress]);
+   143→
+   144→  // Aggregate flashcard review counts across all decks (Round 7 multi-deck)
+   145→  const totalFlashcardGot = useMemo(
+   146→    () => Object.values(flashcardDeckProgress).reduce((s, p) => s + (p.got || 0), 0),
+   147→    [flashcardDeckProgress],
+   148→  );
+   149→  const totalFlashcardMissed = useMemo(
+   150→    () => Object.values(flashcardDeckProgress).reduce((s, p) => s + (p.missed || 0), 0),
+   151→    [flashcardDeckProgress],
+   152→  );
+   153→
+   154→  // Auto-dismiss the reset confirm dialog after 5s of inactivity.
+   155→  useEffect(() => {
+   156→    if (!confirmReset) return;
+   157→    const t = setTimeout(() => setConfirmReset(false), 5000);
+   158→    return () => clearTimeout(t);
+   159→  }, [confirmReset]);
+   160→
+   161→  const formatBytes = (n: number) => {
+   162→    if (n < 1024) return `${n} B`;
+   163→    return `${(n / 1024).toFixed(1)} KB`;
+   164→  };
+   165→
+   166→  // ── Apply theme to <html> element ────────────────────
+   167→  useEffect(() => {
+   168→    const root = document.documentElement;
+   169→    if (theme === 'dark') {
+   170→      root.classList.add('dark');
+   171→    } else if (theme === 'light') {
+   172→      root.classList.remove('dark');
+   173→    } else {
+   174→      // system
+   175→      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+   176→      if (prefersDark) root.classList.add('dark');
+   177→      else root.classList.remove('dark');
+   178→    }
+   179→  }, [theme]);
+   180→
+   181→  function handleSaveProfile() {
+   182→    setProfile({ name: editName, bio: editBio });
+   183→    setEditing(false);
+   184→  }
+   185→
+   186→  function toggleTab(tab: TabId) {
+   187→    setLocalTabs((prev) => {
+   188→      const next = prev.includes(tab)
+   189→        ? prev.filter((t) => t !== tab)
+   190→        : [...prev, tab];
+   191→      return next;
+   192→    });
+   193→    setTabsChanged(true);
+   194→  }
+   195→
+   196→  function applyTabs() {
+   197→    // Ensure at least one tab is enabled
+   198→    if (localTabs.length === 0) return;
+   199→    setEnabledTabs(localTabs);
+   200→    setTabsChanged(false);
+   201→  }
+   202→
+   203→  function resetTabs() {
+   204→    setLocalTabs([...TAB_ORDER]);
+   205→    setEnabledTabs([...TAB_ORDER]);
+   206→    setTabsChanged(false);
+   207→  }
+   208→
+   209→  function moveTab(tab: TabId, direction: -1 | 1) {
+   210→    setLocalTabs((prev) => {
+   211→      const idx = prev.indexOf(tab);
+   212→      if (idx < 0) return prev;
+   213→      const newIdx = idx + direction;
+   214→      if (newIdx < 0 || newIdx >= prev.length) return prev;
+   215→      const next = [...prev];
+   216→      [next[idx], next[newIdx]] = [next[newIdx], next[idx]];
+   217→      return next;
+   218→    });
+   219→    setTabsChanged(true);
+   220→  }
+   221→
+   222→  return (
+   223→    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+   224→      <motion.div
+   225→        variants={containerVariants}
+   226→        initial="hidden"
+   227→        animate="show"
+   228→        className="space-y-6 max-w-3xl mx-auto"
+   229→      >
+   230→        {/* ── Page header ────────────────────────── */}
+   231→        <motion.div variants={itemVariants}>
+   232→          <SectionTitle
+   233→            title="Settings"
+   234→            subtitle="Customize your experience"
+   235→            icon={<Settings className="size-5" />}
+   236→          />
+   237→        </motion.div>
+   238→
+   239→        {/* ── Theme toggle ───────────────────────── */}
+   240→        <motion.div variants={itemVariants}>
+   241→          <GlassCard className="p-6 space-y-4">
+   242→            <div className="flex items-center gap-2">
+   243→              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   244→                <Sun className="size-4" />
+   245→              </span>
+   246→              <h3 className="text-sm font-semibold text-foreground">Appearance</h3>
+   247→            </div>
+   248→            <div className="grid grid-cols-3 gap-3">
+   249→              {THEME_OPTIONS.map((opt) => (
+   250→                <button
+   251→                  key={opt.value}
+   252→                  type="button"
+   253→                  onClick={() => setTheme(opt.value)}
+   254→                  className={cn(
+   255→                    'delta-focusable flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all duration-200 group',
+   256→                    theme === opt.value
+   257→                      ? 'border-primary bg-primary/10 text-foreground elev-1'
+   258→                      : 'border-transparent bg-white/[0.02] text-muted-foreground hover:border-border hover:bg-white/5',
+   259→                  )}
+   260→                >
+   261→                  <span className={cn(
+   262→                    'transition-transform group-hover:scale-110',
+   263→                    theme === opt.value && 'text-primary'
+   264→                  )}>
+   265→                    {opt.icon}
+   266→                  </span>
+   267→                  <span className="text-xs font-semibold">{opt.label}</span>
+   268→                  <span className="text-[10px] text-muted-foreground text-center leading-tight">{opt.desc}</span>
+   269→                </button>
+   270→              ))}
+   271→            </div>
+   272→          </GlassCard>
+   273→        </motion.div>
+   274→
+   275→        {/* ── Navigation customization ───────────── */}
+   276→        <motion.div variants={itemVariants}>
+   277→          <GlassCard className="p-6 space-y-4">
+   278→            <div className="flex items-center justify-between">
+   279→              <div className="flex items-center gap-2">
+   280→                <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   281→                  <GripVertical className="size-4" />
+   282→                </span>
+   283→                <div>
+   284→                  <h3 className="text-sm font-semibold text-foreground">Navigation</h3>
+   285→                  <p className="text-[11px] text-muted-foreground">Reorder and toggle tabs</p>
+   286→                </div>
+   287→              </div>
+   288→              <div className="flex items-center gap-2">
+   289→                {tabsChanged && (
+   290→                  <span className="text-[10px] text-warning flex items-center gap-1">
+   291→                    <span className="size-1.5 rounded-full bg-warning animate-pulse" />
+   292→                    Unsaved
+   293→                  </span>
+   294→                )}
+   295→                <GhostButton onClick={resetTabs} className="text-xs gap-1">
+   296→                  <RotateCcw className="size-3" /> Reset
+   297→                </GhostButton>
+   298→                <PrimaryButton onClick={applyTabs} className="text-xs" disabled={!tabsChanged}>
+   299→                  Apply
+   300→                </PrimaryButton>
+   301→              </div>
+   302→            </div>
+   303→
+   304→            <div className="space-y-1">
+   305→              {localTabs.map((tab, i) => (
+   306→                <div
+   307→                  key={tab}
+   308→                  className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white/[0.02] hover:bg-white/5 transition-colors group"
+   309→                >
+   310→                  <GripVertical className="size-3.5 text-muted-foreground/30 shrink-0 group-hover:text-muted-foreground/60 transition-colors" />
+   311→
+   312→                  <span className="text-sm text-foreground flex-1 font-medium">
+   313→                    {ALL_TAB_LABELS[tab]}
+   314→                  </span>
+   315→
+   316→                  <span className="text-[10px] text-muted-foreground/50 font-mono">
+   317→                    #{i + 1}
+   318→                  </span>
+   319→
+   320→                  <div className="flex items-center gap-0.5">
+   321→                    <IconButton
+   322→                      label="Move up"
+   323→                      size={7}
+   324→                      disabled={i === 0}
+   325→                      onClick={() => moveTab(tab, -1)}
+   326→                    >
+   327→                      <ChevronUp className="size-3.5" />
+   328→                    </IconButton>
+   329→                    <IconButton
+   330→                      label="Move down"
+   331→                      size={7}
+   332→                      disabled={i === localTabs.length - 1}
+   333→                      onClick={() => moveTab(tab, 1)}
+   334→                    >
+   335→                      <ChevronDown className="size-3.5" />
+   336→                    </IconButton>
+   337→                  </div>
+   338→
+   339→                  <ToggleSwitch checked={true} onChange={() => toggleTab(tab)} />
+   340→                </div>
+   341→              ))}
+   342→            </div>
+   343→
+   344→            {/* Show disabled tabs as re-addable */}
+   345→            {TAB_ORDER.filter((t) => !localTabs.includes(t)).length > 0 && (
+   346→              <div className="space-y-2 pt-2 border-t border-border/40">
+   347→                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Hidden tabs</p>
+   348→                <div className="flex flex-wrap gap-1.5">
+   349→                  {TAB_ORDER.filter((t) => !localTabs.includes(t)).map((tab) => (
+   350→                    <GhostButton
+   351→                      key={tab}
+   352→                      onClick={() => toggleTab(tab)}
+   353→                      className="text-xs gap-1"
+   354→                    >
+   355→                      + {ALL_TAB_LABELS[tab]}
+   356→                    </GhostButton>
+   357→                  ))}
+   358→                </div>
+   359→              </div>
+   360→            )}
+   361→          </GlassCard>
+   362→        </motion.div>
+   363→
+   364→        {/* ── Notification preferences ───────────── */}
+   365→        <motion.div variants={itemVariants}>
+   366→          <GlassCard className="p-6 space-y-4">
+   367→            <div className="flex items-center gap-2">
+   368→              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   369→                <Bell className="size-4" />
+   370→              </span>
+   371→              <div>
+   372→                <h3 className="text-sm font-semibold text-foreground">Notifications</h3>
+   373→                <p className="text-[11px] text-muted-foreground">Choose what to be notified about</p>
+   374→              </div>
+   375→            </div>
+   376→
+   377→            <div className="space-y-1">
+   378→              {[
+   379→                { key: 'liveSessions' as const, label: 'Live sessions', desc: 'When a live class starts' },
+   380→                { key: 'newDoubts' as const, label: 'Doubt responses', desc: 'AI tutor replies' },
+   381→                { key: 'achievements' as const, label: 'Achievements', desc: 'When you unlock badges' },
+   382→                { key: 'weeklyReport' as const, label: 'Weekly report', desc: 'Summary every Sunday' },
+   383→                { key: 'studyReminders' as const, label: 'Study reminders', desc: 'Daily at 9 AM' },
+   384→              ].map((item) => (
+   385→                <div
+   386→                  key={item.key}
+   387→                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
+   388→                >
+   389→                  <div className="flex-1 min-w-0">
+   390→                    <p className="text-sm text-foreground font-medium">{item.label}</p>
+   391→                    <p className="text-[11px] text-muted-foreground">{item.desc}</p>
+   392→                  </div>
+   393→                  <ToggleSwitch
+   394→                    checked={notifPrefs[item.key]}
+   395→                    onChange={() => setNotifPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))}
+   396→                  />
+   397→                </div>
+   398→              ))}
+   399→            </div>
+   400→          </GlassCard>
+   401→        </motion.div>
+   402→
+   403→        {/* ── Study preferences ──────────────────── */}
+   404→        <motion.div variants={itemVariants}>
+   405→          <GlassCard className="p-6 space-y-4">
+   406→            <div className="flex items-center gap-2">
+   407→              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   408→                <Zap className="size-4" />
+   409→              </span>
+   410→              <div>
+   411→                <h3 className="text-sm font-semibold text-foreground">Study Preferences</h3>
+   412→                <p className="text-[11px] text-muted-foreground">Tune your learning experience</p>
+   413→              </div>
+   414→            </div>
+   415→
+   416→            <div className="space-y-1">
+   417→              {[
+   418→                { key: 'autoPlayVideos' as const, label: 'Auto-play videos', desc: 'Start videos automatically' },
+   419→                { key: 'showTimer' as const, label: 'Show study timer', desc: 'Display timer on dashboard' },
+   420→                { key: 'reducedMotion' as const, label: 'Reduced motion', desc: 'Minimize animations' },
+   421→                { key: 'soundEffects' as const, label: 'Sound effects', desc: 'Audio feedback for actions' },
+   422→              ].map((item) => (
+   423→                <div
+   424→                  key={item.key}
+   425→                  className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
+   426→                >
+   427→                  <div className="flex-1 min-w-0">
+   428→                    <p className="text-sm text-foreground font-medium">{item.label}</p>
+   429→                    <p className="text-[11px] text-muted-foreground">{item.desc}</p>
+   430→                  </div>
+   431→                  <ToggleSwitch
+   432→                    checked={studyPrefs[item.key]}
+   433→                    onChange={() => setStudyPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))}
+   434→                  />
+   435→                </div>
+   436→              ))}
+   437→            </div>
+   438→          </GlassCard>
+   439→        </motion.div>
+   440→
+   441→        {/* ── Profile editing ────────────────────── */}
+   442→        <motion.div variants={itemVariants}>
+   443→          <GlassCard className="p-6 space-y-4">
+   444→            <div className="flex items-center justify-between">
+   445→              <div className="flex items-center gap-2">
+   446→                <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   447→                  <Pencil className="size-4" />
+   448→                </span>
+   449→                <h3 className="text-sm font-semibold text-foreground">Profile</h3>
+   450→              </div>
+   451→              {!editing ? (
+   452→                <GhostButton onClick={() => setEditing(true)} className="text-xs gap-1">
+   453→                  <Pencil className="size-3" /> Edit
+   454→                </GhostButton>
+   455→              ) : (
+   456→                <div className="flex gap-2">
+   457→                  <GhostButton onClick={() => { setEditing(false); setEditName(profile.name); setEditBio(profile.bio); }} className="text-xs">
+   458→                    Cancel
+   459→                  </GhostButton>
+   460→                  <PrimaryButton onClick={handleSaveProfile} className="text-xs">
+   461→                    Save
+   462→                  </PrimaryButton>
+   463→                </div>
+   464→              )}
+   465→            </div>
+   466→
+   467→            {editing ? (
+   468→              <div className="space-y-3">
+   469→                <div>
+   470→                  <label className="text-xs text-muted-foreground block mb-1.5 font-medium">Name</label>
+   471→                  <input
+   472→                    type="text"
+   473→                    value={editName}
+   474→                    onChange={(e) => setEditName(e.target.value)}
+   475→                    className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground outline-none focus:border-primary/50 transition-colors"
+   476→                  />
+   477→                </div>
+   478→                <div>
+   479→                  <label className="text-xs text-muted-foreground block mb-1.5 font-medium">Bio</label>
+   480→                  <textarea
+   481→                    value={editBio}
+   482→                    onChange={(e) => setEditBio(e.target.value)}
+   483→                    rows={3}
+   484→                    className="delta-focusable w-full bg-white/5 border border-border rounded-xl px-3 py-2.5 text-sm text-foreground outline-none resize-none focus:border-primary/50 transition-colors"
+   485→                  />
+   486→                </div>
+   487→              </div>
+   488→            ) : (
+   489→              <div className="grid grid-cols-2 gap-3">
+   490→                <div className="rounded-xl bg-white/[0.02] px-3 py-2.5">
+   491→                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Name</p>
+   492→                  <p className="text-sm text-foreground mt-0.5">{profile.name}</p>
+   493→                </div>
+   494→                <div className="rounded-xl bg-white/[0.02] px-3 py-2.5">
+   495→                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Handle</p>
+   496→                  <p className="text-sm text-foreground mt-0.5">{profile.handle}</p>
+   497→                </div>
+   498→                <div className="rounded-xl bg-white/[0.02] px-3 py-2.5 col-span-2">
+   499→                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold">Bio</p>
+   500→                  <p className="text-sm text-foreground mt-0.5">{profile.bio}</p>
+   501→                </div>
+   502→              </div>
+   503→            )}
+   504→          </GlassCard>
+   505→        </motion.div>
+   506→
+   507→        {/* ── Data & persistence ─────────────────── */}
+   508→        <motion.div variants={itemVariants}>
+   509→          <GlassCard className="p-6 space-y-4">
+   510→            <div className="flex items-center gap-2">
+   511→              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   512→                <Database className="size-4" />
+   513→              </span>
+   514→              <div>
+   515→                <h3 className="text-sm font-semibold text-foreground">Data &amp; Persistence</h3>
+   516→                <p className="text-[11px] text-muted-foreground">Your data is saved locally in this browser</p>
+   517→              </div>
+   518→            </div>
+   519→
+   520→            {/* Storage usage bar */}
+   521→            <div className="space-y-1.5">
+   522→              <div className="flex items-center justify-between text-xs">
+   523→                <span className="text-muted-foreground flex items-center gap-1.5">
+   524→                  <HardDrive className="size-3" />
+   525→                  Local storage used
+   526→                </span>
+   527→                <span className="text-foreground font-mono tabular-nums">
+   528→                  {formatBytes(storageBytes)} / 5 MB
+   529→                </span>
+   530→              </div>
+   531→              <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+   532→                <div
+   533→                  className="h-full bg-primary/60 transition-all duration-500"
+   534→                  style={{ width: `${Math.min(100, (storageBytes / (5 * 1024 * 1024)) * 100)}%` }}
+   535→                />
+   536→              </div>
+   537→            </div>
+   538→
+   539→            {/* Persisted entity counts */}
+   540→            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+   541→              {[
+   542→                { label: 'Notes', count: notes.length, color: 'oklch(0.78 0 65)' },
+   543→                { label: 'Doubt threads', count: doubtThreads.length, color: 'oklch(0.72 0 200)' },
+   544→                { label: 'Quiz attempts', count: quizAttempts.length, color: 'oklch(0.78 0 300)' },
+   545→                { label: 'Study sessions', count: studySessions.length, color: 'oklch(0.72 0 160)' },
+   546→              ].map((item) => (
+   547→                <div
+   548→                  key={item.label}
+   549→                  className="rounded-xl bg-white/[0.02] border border-border/40 px-3 py-2.5 text-center"
+   550→                >
+   551→                  <p className="text-lg font-bold tabular-nums" style={{ color: item.color }}>
+   552→                    {item.count}
+   553→                  </p>
+   554→                  <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
+   555→                    {item.label}
+   556→                  </p>
+   557→                </div>
+   558→              ))}
+   559→            </div>
+   560→
+   561→            {/* Reset button */}
+   562→            <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/40">
+   563→              <div className="min-w-0">
+   564→                <p className="text-xs font-medium text-foreground">Reset all data</p>
+   565→                <p className="text-[10px] text-muted-foreground">
+   566→                  Wipes notes, doubts, quizzes, and sessions. Cannot be undone.
+   567→                </p>
+   568→              </div>
+   569→              {confirmReset ? (
+   570→                <div className="flex items-center gap-2 shrink-0">
+   571→                  <GhostButton
+   572→                    onClick={() => setConfirmReset(false)}
+   573→                    className="text-xs"
+   574→                  >
+   575→                    Cancel
+   576→                  </GhostButton>
+   577→                  <button
+   578→                    type="button"
+   579→                    onClick={() => {
+   580→                      resetAllData();
+   581→                    }}
+   582→                    className="delta-focusable flex items-center gap-1.5 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 px-3 py-2 text-xs font-medium text-red-400 transition-colors"
+   583→                  >
+   584→                    <Trash2 className="size-3" />
+   585→                    Confirm wipe
+   586→                  </button>
+   587→                </div>
+   588→              ) : (
+   589→                <GhostButton
+   590→                  onClick={() => setConfirmReset(true)}
+   591→                  className="text-xs gap-1 text-red-400 hover:text-red-300 shrink-0"
+   592→                >
+   593→                  <Trash2 className="size-3" /> Reset
+   594→                </GhostButton>
+   595→              )}
+   596→            </div>
+   597→          </GlassCard>
+   598→        </motion.div>
+   599→
+   600→        {/* ── About ──────────────────────────────── */}
+   601→        <motion.div variants={itemVariants}>
+   602→          <GlassCard className="p-6 space-y-3">
+   603→            <div className="flex items-center gap-2">
+   604→              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   605→                <Info className="size-4" />
+   606→              </span>
+   607→              <h3 className="text-sm font-semibold text-foreground">About</h3>
+   608→            </div>
+   609→            <div className="space-y-2 text-xs">
+   610→              <div className="flex items-center justify-between py-1">
+   611→                <span className="text-muted-foreground">App version</span>
+   612→                <span className="text-foreground font-mono">1.0.0-beta</span>
+   613→              </div>
+   614→              <div className="flex items-center justify-between py-1">
+   615→                <span className="text-muted-foreground">Framework</span>
+   616→                <span className="text-foreground font-mono">Next.js 16</span>
+   617→              </div>
+   618→              <div className="flex items-center justify-between py-1">
+   619→                <span className="text-muted-foreground">Architecture</span>
+   620→                <span className="text-foreground font-mono">Phase B — Node/Behavior</span>
+   621→              </div>
+   622→              <div className="flex items-center justify-between py-1">
+   623→                <span className="text-muted-foreground">Demo mode</span>
+   624→                <ToggleSwitch checked={demoMode} onChange={() => setDemoMode(!demoMode)} />
+   625→              </div>
+   626→            </div>
+   627→          </GlassCard>
+   628→        </motion.div>
+   629→
+   630→        {/* ── Getting started / onboarding replay ── */}
+   631→        <motion.div variants={itemVariants}>
+   632→          <GlassCard className="p-6 space-y-4">
+   633→            <div className="flex items-center gap-2">
+   634→              <span className="grid place-items-center size-8 rounded-lg bg-primary/15 text-primary">
+   635→                <Sparkles className="size-4" />
+   636→              </span>
+   637→              <div>
+   638→                <h3 className="text-sm font-semibold text-foreground">Getting Started</h3>
+   639→                <p className="text-[11px] text-muted-foreground">Revisit the welcome flow or reset flashcard stats</p>
+   640→              </div>
+   641→            </div>
+   642→
+   643→            {/* Replay onboarding */}
+   644→            <div className="flex items-center justify-between gap-3">
+   645→              <div className="min-w-0">
+   646→                <p className="text-xs font-medium text-foreground">Replay onboarding</p>
+   647→                <p className="text-[10px] text-muted-foreground">
+   648→                  Walk through the welcome flow again — profile, theme, and exam setup.
+   649→                </p>
+   650→              </div>
+   651→              <GhostButton
+   652→                onClick={() => setOnboarded(false)}
+   653→                className="text-xs gap-1 shrink-0"
+   654→              >
+   655→                <Sparkles className="size-3" /> Replay
+
+[showing lines 56-655 of 684; use offset=656 with limit to continue reading]

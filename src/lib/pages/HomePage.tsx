@@ -234,7 +234,7 @@ export function HomePage() {
   );
 
   return (
-    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto delta-aurora">
       <AnimatePresence mode="wait">
         <motion.div
           key="home"
@@ -257,7 +257,7 @@ export function HomePage() {
             <div className="flex items-center gap-4 relative z-10">
               <Avatar name={profile.name} size={14} color={profile.avatarColor} ring />
               <div>
-                <h1 className="text-2xl font-bold delta-text-gradient">
+                <h1 className="text-2xl font-bold delta-text-gradient delta-underline-grow">
                   {greeting()}, {firstName}
                 </h1>
                 <p className="text-sm text-muted-foreground mt-0.5">
@@ -300,6 +300,9 @@ export function HomePage() {
           </motion.div>
 
           {/* ── Quick Stats Row ─────────────────────────── */}
+          {/* R11-C — decorative shine-line divider between the header and the
+              Quick Stats Row. Provides a subtle animated sweep cue. */}
+          <div className="delta-shine-line" aria-hidden="true" />
           <motion.div variants={itemVariants} className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <GlassCard className="p-4 flex flex-col gap-1">
               <Stat label="Study hours" value="23.5" accent icon={<BarChart3 className="size-3.5" />} />
@@ -385,7 +388,7 @@ export function HomePage() {
                   type="button"
                   onClick={() => setTab(q.tab)}
                   className={cn(
-                    'delta-focusable delta-card-press delta-lit-edge delta-fade-in-up',
+                    'delta-focusable delta-card-press delta-lit-edge delta-fade-in-up delta-hover-lift',
                     'flex flex-col items-center gap-2 p-4 rounded-2xl',
                     'transition-all duration-200 hover:-translate-y-0.5 hover:ring-1 hover:ring-white/5',
                   )}

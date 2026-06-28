@@ -1927,3 +1927,490 @@ Project Delta entered Round 10 stable and release-quality at the end of Round 9 
 - **Token discipline:** No new oklch literals. All colors via tokens or `color-mix`.
 - **One phase at a time:** All work stayed within Phase B.
 
+
+---
+Task ID: R11-A
+Agent: full-stack-developer
+Task: Quiz Timed Mode — countdown timer with auto-submit and visual warnings
+
+Work Log:
+- Read worklog.md (Rounds 1-10 context), the Project Delta target architecture doc (Phase B confirmed — Node + Behavior model, `renderer` and `navigation` behaviors only), and the existing `src/lib/pages/TestsPage.tsx` (695 LOC). Confirmed scope: pure client-side feature in a single page file, no store/API/architecture changes.
+- Added 4 new state fields to `TestsPage`: `timedMode` (bool, default false), `timeLimit` (seconds), `remaining` (seconds, countdown), `timedOut` (bool, only true on auto-submit). Plus a `remainingRef` mirror so the timer interval can read the current value synchronously and decide whether to fire `submitQuiz({ timedOut: true })`.
+- Added `Hourglass` to the `lucide-react` import block (used in: list-screen toggle, quiz-card timed badge, result-screen Time's-up banner).
+- Modified `startQuiz`: when `timedMode` is true, computes `limit = QUIZZES[idx].questions.length * 90` (90 sec/question), sets `timeLimit`, `remaining`, and `remainingRef.current` to `limit`. When false, zeros all three so stale values from a previous timed attempt don't leak. Always resets `timedOut = false`. Added `timedMode` to the useCallback deps.
+- Refactored `submitQuiz` to take an optional `opts?: { timedOut?: boolean }` arg. `setTimedOut(Boolean(opts?.timedOut))` is now called inside `submitQuiz` itself (not in a separate effect) — this lets the auto-submit path set the flag without triggering the `react-hooks/set-state-in-effect` lint rule. Manual Submit-button calls use `() => submitQuiz()` (no arg → timedOut stays false).
+- Modified the timer `useEffect`: interval now ticks BOTH `setElapsed(e => e+1)` (always — needed by the result-screen timing display in both modes) AND `setRemaining(next)` (timed mode only). When `next === 0`, calls `submitQuiz({ timedOut: true })` *inside the interval callback* (not the effect body) — this both satisfies the lint rule (no synchronous setState in effect body) and lets us act on the freshly-computed `next` value rather than waiting a render cycle. Added `submitQuiz` to the deps.
+- Reordered `submitQuiz` to be declared BEFORE the timer effect (the effect's deps array reads `submitQuiz`, which would otherwise be in TDZ).
+- Added timed-mode toggle in the list screen: `GhostButton` with `active={timedMode}` + `aria-pressed` + `aria-label="Toggle timed mode"`, placed on the right side of the difficulty-filter row. Shows `<Hourglass /> Timed` always, plus a small `90s/Q` label when active. Existing difficulty chips moved into a wrapping `<div>` so `justify-between` lays them out correctly.
+- Added a "⏱ Timed: M:SS" `Badge` to each quiz card (visible only when `timedMode` is true). Uses `className="bg-warning/15 text-warning gap-1"` to override the default Badge variant with the spec'd warning-tinted style.
+- Modified the active-quiz header: when `timedMode` is true, renders a countdown `GlassCard` (Timer icon + `fmtElapsed(remaining)`) instead of the count-up `Clock` card. Visual warnings: at `remaining ≤ 30` the GlassCard gets `delta-pulse-glow` and both the icon and text switch to `text-destructive`; at `remaining ≤ 10` an additional `ring-2 ring-destructive/50` is applied to the card. Above 30s the Timer icon uses `text-warning` (to visually distinguish from the untimed Clock's `text-primary`) and the number stays `text-foreground`. When `timedMode` is false, the original `Clock` + `fmtElapsed(elapsed)` card is rendered unchanged.
+- Added a "⏱ Time's up!" banner at the top of the result screen (only when `timedOut` is true): a `GlassCard` with `ring-1 ring-destructive/30`, an Hourglass icon in a `bg-destructive/15 text-destructive` chip, and a one-line explanation that the quiz was auto-submitted.
+- Modified the result-screen timing line under the headline: when `timedMode && timedOut` → "⏱ Time's up — submitted automatically · +X XP"; when `timedMode && !timedOut` → "Completed in X:YY of M:SS · +X XP" (elapsed of total limit); when `!timedMode` → original "+X XP earned · X:YY" preserved.
+- Ran `bun run lint` — initial pass flagged `react-hooks/set-state-in-effect` on the auto-submit effect (calling `setTimedOut(true)` + `submitQuiz()` directly in the effect body). Refactored by (a) moving `setTimedOut` into `submitQuiz` via the `opts.timedOut` parameter, and (b) moving the `submitQuiz({ timedOut: true })` call into the timer interval callback (a nested function, not the effect body) and using `remainingRef` for the synchronous zero-check. Lint then passed with 0 errors / 0 warnings.
+- Grep-verified no new `oklch(...)` literals in the file (`grep -c oklch src/lib/pages/TestsPage.tsx` → 0) and no dead code (`Hourglass` 4 occurrences, `timedMode` 14, `timeLimit` 3, `remaining` 14, `timedOut` 10, `remainingRef` 5 — every new symbol has at least one consumer).
+- Verified with `agent-browser` (port 81): opened the app, clicked Tests nav, confirmed the "Toggle timed mode" button appears in the filter row. Toggled ON → 3 "Timed: 7:30" badges appeared on the quiz cards (5 questions × 90s = 450s = 7:30). Started "Rotational Dynamics — Quick Check" → countdown showed "7:30" then decremented ("7:25", "7:24", …). Normal state (>30s): no pulse-glow, no ring, Timer icon in `text-warning`. Forced `remaining` to 28s via React-fiber ref manipulation → at 0:27 the GlassCard had `delta-pulse-glow` but no ring (≤30s, >10s state). Forced to 25s → by 0:07 the card had both `delta-pulse-glow` AND `ring-2 ring-destructive/50`, with text + icon in `text-destructive` (≤10s state). Forced to 1s → next interval tick triggered `submitQuiz({ timedOut: true })`, mode flipped to result, "⏱ Time's up!" banner with `ring-1 ring-destructive/30` appeared at the top, and the headline sub-line read "⏱ Time's up — submitted automatically · +X XP". Manual-submit path verified separately: started a fresh timed quiz, answered all 5 questions, clicked Submit — result screen showed "Completed in 1:21 of 7:30 · +20 XP" with NO Time's-up banner. Toggled timed mode OFF → badges disappeared, started a quiz → header showed the original `Clock` icon + count-up "0:01" with no warnings (untimed behavior preserved). `agent-browser errors` was empty throughout.
+- Screenshots saved to `download/`: `r11-tests-initial-off.png` (list, timed off), `r11-tests-timed.png` (list, timed on — badges visible), `r11-tests-countdown.png` (active quiz, countdown visible), `r11-tests-warning-mid.png` (≤30s — pulse-glow only), `r11-tests-warning-low.png` (≤10s — pulse-glow + red ring), `r11-tests-timeout-result.png` (result screen after auto-submit, banner visible), `r11-tests-manual-result.png` (result screen after manual submit, "Completed in 1:21 of 7:30"), `r11-tests-untimed-active.png` (untimed active quiz, Clock icon).
+
+Stage Summary:
+- **Files touched:** `src/lib/pages/TestsPage.tsx` ONLY (file ownership respected — another agent is on ProfilePage.tsx + globals.css in parallel). ~140 lines added/modified, 0 removed beyond a refactor of the timer effect + submitQuiz signature.
+- **Architecture compliance:** Stayed in Phase B — pure client-side computation in a page component, no store changes, no API changes, no new behaviors, no PropertyPanel, no store split. Reused `GlassCard`, `GhostButton`, `Badge` from delta-ui; reused existing `Timer`/`Clock`/`Zap` lucide icons + added `Hourglass`. Used the existing `delta-pulse-glow` class from globals.css (no new CSS). All colors via Tailwind token classes (`text-destructive`, `text-warning`, `bg-warning/15`, `ring-destructive/50`, `bg-destructive/15`) — zero new `oklch(...)` literals.
+- **Lint:** `bun run lint` → 0 errors, 0 warnings.
+- **Verification:** All 6 spec requirements met and visually confirmed via agent-browser: (1) timed toggle on list screen, (2) countdown timer in active quiz, (3) visual warnings at ≤30s and ≤10s, (4) auto-submit at 0 with `timedOut` tracking, (5) result-screen timing info ("Completed in X:YY of M:SS" / "⏱ Time's up — submitted automatically"), (6) "⏱ Timed: M:SS" badge on quiz cards. Untimed behavior preserved (Clock + count-up). No browser errors.
+- **Key implementation notes for future agents:** The auto-submit intentionally lives INSIDE the `setInterval` callback (not in a separate `useEffect`) to satisfy `react-hooks/set-state-in-effect` from `eslint-plugin-react-hooks@7`. `remainingRef` is the synchronous source of truth for the next-tick computation; `remaining` state is just for rendering. `submitQuiz` takes an `opts.timedOut` flag so `setTimedOut` happens inside the submit function (also avoids the lint rule). `submitQuiz` is declared before the timer effect to avoid a TDZ error in the effect's deps array. If a future round enables `reactStrictMode` in next.config, the interval-callback pattern is already safe (no double-invoke since the interval is set up once per effect run, not per render).
+
+---
+Task ID: R11-B
+Agent: full-stack-developer
+Task: Profile Heatmap Day Detail — click cell to see day's sessions/quizzes/notes
+
+Work Log:
+- Read worklog.md (Rounds 1-10 context), the Project Delta target architecture doc (Phase B confirmed — Node + Behavior model, `renderer` and `navigation` behaviors only), the existing `src/lib/pages/ProfilePage.tsx` (453 LOC) — confirmed the 30-cell heatmap has only a hover tooltip, no click interaction. Read `src/lib/store/delta.ts` for store shape: `studyDays` (R10-C persisted Record<dateStr, minutes>), `studySessions` (array of `{id, preset, minutes, completedAt}`), `quizAttempts` (array of `{quizId, score, total, takenAt}`), `notes` (array of `{id, title, body, tag, updatedAt, pinned}`). Read `src/lib/widgets/kinds/studyCalendar.tsx` for the existing day-detail popover pattern (escape key, click-outside, `role="dialog"`, `aria-label`).
+- File ownership: ONLY modified `/home/z/my-project/src/lib/pages/ProfilePage.tsx`. Did NOT touch globals.css, store, or any other file (another agent owns those in parallel).
+- Import additions: `useEffect`, `useRef` added to React import; `AnimatePresence` added to framer-motion import; `StickyNote`, `X` added to lucide-react import block; `QUIZZES` added to seed import (alongside existing `LEADERBOARD`, `ACHIEVEMENTS`); `fmtTime` added to seed import (alongside existing `fmtRelative`); `notes` added to the destructured store fields.
+- State added: `selectedDay: number | null` (heatmap cell index — null when closed); `closeBtnRef` (`useRef<HTMLButtonElement | null>(null)`) for focus management. Kept the existing `hoveredDay` state for the quick-glance tooltip — both interactions coexist (hover = glance, click = detail).
+- Computed the selected cell + filtered activity via three `useMemo`s so they don't recompute on every render: `selectedCell = selectedDay !== null ? heatmap[selectedDay] : null`; `daySessions` (filter `studySessions` by `dateKey(new Date(s.completedAt)) === selectedKey`); `dayQuizzes` (filter `quizAttempts` by `dateKey(new Date(a.takenAt)) === selectedKey`, enriched with `title` looked up from `QUIZZES`); `dayNotes` (filter `notes` by `dateKey(new Date(n.updatedAt)) === selectedKey`). Also `selectedDateLabel` for the full weekday+month+day+year string used in the dialog `aria-label` and header.
+- Two `useEffect`s: (1) Escape key listener — adds/removes a `keydown` document listener while `selectedDay !== null`, calls `setSelectedDay(null)` on Escape. (2) Focus management — when `selectedDay` becomes non-null, calls `closeBtnRef.current?.focus()` (basic focus-trap entry per spec; full tab-trap not required).
+- Heatmap cell modifications: changed `cursor-default` → `cursor-pointer`; added `role="button"`, `tabIndex={0}`, `aria-label` describing the date + minutes + "Open day details.", `onClick={() => setSelectedDay(i)}`, `onKeyDown` handler that calls `setSelectedDay(i)` on Enter or Space (with `e.preventDefault()` to stop page scroll on Space). Visual indicator for the currently-open cell: `ring-2 ring-primary ring-offset-1 ring-offset-background z-10 scale-110` (replaces the hover `scale-125` which is suppressed while open via `!isOpen` guard on the hover classes). Today's `ring-1` is also suppressed while the cell is open to avoid double-ring. Tooltip (`isActive && !isOpen`) stays as the secondary quick-glance interaction; suppressed when the cell's own popover is open to avoid visual clash.
+- Popover: built as a centered modal overlay (per spec recommendation — works better on mobile than a positioned popover given the heatmap grid layout). Wrapped in `<AnimatePresence>` so it animates in/out. Two-layer structure: backdrop (`fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm`) with `onMouseDown` handler that closes when the click target is the backdrop itself (`e.target === e.currentTarget`); dialog (`role="dialog"`, `aria-modal="true"`, `aria-label={selectedDateLabel}`, `max-w-md`). Both layers animate (backdrop: opacity 0→1→0 over 150ms; dialog: opacity+scale 0.95→1 + y 8→0 over 200ms easeOut, reversed on exit).
+- Popover content (inside `<GlassCard strong className="overflow-hidden">`): (a) Header — date label + "Today" `Badge variant="primary" size="sm"` if `selectedCell.isToday`, "Day activity breakdown" subtitle, and an X close button top-right (`delta-focusable` + size-7 + bg-white/5 + border-border + hover states). (b) Body — `max-h-72 overflow-y-auto scroll-thin`. (c) Total minutes stat — prominent `<Calendar>` icon + large bold number + " min studied" or italic "No activity recorded" if 0. (d) Three sections (Study Sessions / Quiz Attempts / Notes Edited) separated by `border-b border-white/10`, each with a colored icon chip (`bg-primary/15 text-primary`, `bg-warning/15 text-warning`, `bg-success/15 text-success`), uppercase heading, optional count badge on the right, and either a `<ul>` of rows (`flex items-center gap-3 px-2 py-1.5 rounded-lg bg-white/[0.02]`) or italic muted empty-state text (`pl-8`).
+- Session row: capitalize preset + " focus" | `<Time ts={s.completedAt} format={fmtTime} placeholder="--:--" />` (time of day) | minutes + "m". Quiz row: title from `QUIZZES` lookup (fallback "Untitled Quiz") | `<Time ts={q.takenAt} format={fmtTime} placeholder="--:--" />` | score "X/Y". Note row: title | `<Badge variant="outline" size="sm">{n.tag}</Badge>` tag badge.
+- Ran `bun run lint` — 0 errors, 0 warnings (clean pass on first lint after writing).
+- Grep-verified no new `oklch(...)` literals added (`rg -c "oklch\(" src/lib/pages/ProfilePage.tsx` → 4 — all 4 are pre-existing: 2 in the legend, 2 in the heatmap cell `backgroundColor` style. The pre-existing per-entity identity color `oklch(0.32 0 0 / 0.55)` and the `color-mix(in oklch, var(--primary) N%, oklch(0.32 0 0))` were left untouched per spec).
+- Grep-verified no dead code — every new symbol has at least one consumer: `useEffect` 3, `useRef` 2, `AnimatePresence` 3, `StickyNote` 2, `X` 2, `QUIZZES` 2, `fmtTime` 3, `selectedDay` 8, `closeBtnRef` 4, `selectedCell` 16, `daySessions` 5, `dayQuizzes` 5, `dayNotes` 5, `selectedDateLabel` 3.
+- Verified with `agent-browser` (port 81): opened the app, clicked the Profile nav button (via JS `btn.click()` since the `:has-text` selector doesn't match the shadcn nav button), confirmed the h1 = "Aarav Mehta" (Profile page loaded). Verified 30 heatmap cells are now clickable: `document.querySelectorAll("[role=button][aria-label*=\"Open day details\"]").length === 30`. Clicked cell 29 (today) → dialog opened with `ariaLabel="Sunday, June 28, 2026"`, 3 sections (Study Sessions, Quiz Attempts, Notes Edited), all showing empty-state text (correct — fresh seed has no studyDays/sessions for today). Pressed Escape → dialog closed. Clicked cell 2 (27 days ago) → dialog reopened for "Monday, June 1, 2026" (confirming "click another cell → opens for the new day" spec requirement). Pressed Escape → closed. Clicked cell 23 (6 days ago) → dialog showed "Monday, June 22, 2026" with Quiz: "Probability — Bayes & Conditional 12:05 AM 5/5" and Note: "Thermodynamics — Signs Physics" (matches seeded quiz q3 score 5/5 at -6d and note n4 updatedAt -6d with tag Physics — date attribution via `dateKey` is correct). Pressed Escape → closed. Clicked cell 27 (2 days ago) → dialog showed "Friday, June 26, 2026" with Quiz: "Rotational Dynamics — Quick Check 12:05 AM 4/5" and Note: "Organic — Named Reactions Chemistry" (matches seeded quiz q1 score 4/5 at -2d and note n2 updatedAt -2d with tag Chemistry). Pressed Escape → closed. Tested backdrop click → dispatched mousedown on backdrop top-left → dialog closed. `agent-browser errors` returned empty (exit 0) throughout.
+- Screenshots saved to `download/`: `r11-profile-heatmap.png` (524 KB — heatmap with 30 cells, today outlined), `r11-profile-day-detail.png` (371 KB — popover open for Monday June 22 2026 showing 1 quiz + 1 note section).
+
+Stage Summary:
+- **Files touched:** `src/lib/pages/ProfilePage.tsx` ONLY (file ownership respected — no globals.css, no store, no other file). ~210 lines added (state + effects + memos + cell click handlers + popover), ~12 lines modified (imports, heatmap cell classNames/props).
+- **Architecture compliance:** Stayed in Phase B — pure client-side computation in a page component reading existing store data. No store changes, no API changes, no new behaviors, no PropertyPanel, no store split. Reused `GlassCard`, `Badge`, `Time`, `delta-focusable`, `scroll-thin`, `glass-strong` from existing primitives. Reused existing lucide icons (`Calendar`, `Trophy`, `Timer`) + added `X`, `StickyNote`. No new CSS classes added to globals.css (used only existing utility classes and Tailwind token classes).
+- **Token discipline:** All colors via Tailwind token classes — `bg-primary/15 text-primary`, `bg-warning/15 text-warning`, `bg-success/15 text-success` (section accent chips); `bg-black/50 backdrop-blur-sm` (backdrop, neutral per spec); `text-muted-foreground italic` (empty states); `bg-white/[0.02]`, `border-white/10` (row backgrounds + dividers, consistent with existing R8 patterns); `bg-primary text-primary-foreground` (Today badge); `bg-white/5 border-border` (close button). Zero new `oklch(...)` literals — the 4 existing ones (heatmap cell + legend colors) were left untouched per spec.
+- **Lint:** `bun run lint` → 0 errors, 0 warnings.
+- **Verification:** All 5 spec requirements met and visually confirmed via agent-browser: (1) click heatmap cell → modal popover opens with date header + sections; (2) popover shows full date + Today badge, total minutes (or "No activity recorded"), sessions filtered by date, quizzes filtered by date with title lookup from `QUIZZES`, notes filtered by date with tag badge; (3) UX — scale+fade entrance via `AnimatePresence`, closes on X button / backdrop click / Escape, focuses close button on open, `role="dialog"` + `aria-modal="true"` + `aria-label={date}`; (4) visual design — `GlassCard strong` `max-w-md`, header + scrollable body (`max-h-72 overflow-y-auto scroll-thin`) + section separators, section icons + headings, muted italic empty states, selected cell shows `ring-2 ring-primary z-10 scale-110` (distinct from hover `scale-125`); (5) date matching via `dateKey(new Date(timestamp)) === selectedKey` for sessions (completedAt), quizzes (takenAt), notes (updatedAt). Heatmap cells are keyboard accessible (`role="button"`, `tabIndex={0}`, Enter/Space opens popover).
+- **Key implementation notes for future agents:** The popover lives as a sibling of the inner `motion.div` container (not inside it) so it's not affected by the page's `containerVariants` stagger. The `selectedCell` is derived from `heatmap[selectedDay]` (not stored directly) so it stays in sync with `studyDays` changes. The `daySessions`/`dayQuizzes`/`dayNotes` memos early-return `[]` when no cell is selected (so the popover body doesn't error on stale data during exit animation — `AnimatePresence` keeps the children mounted during exit). The backdrop uses `onMouseDown` (not `onClick`) so the close fires before the dialog contents blur. Quizzes credited to `studyDays` only happen on `recordQuizAttempt` calls (R10-C behavior) — the seeded quiz attempts in the store's initial state are NOT credited to `studyDays`, so a fresh user will see quizzes in the popover but "No activity recorded" for total minutes on those days. This is pre-existing R10-C behavior, not introduced by R11-B.
+
+---
+Task ID: R11-C
+Agent: frontend-styling-expert
+Phase: B (purely additive styling polish — no logic/state/data-flow changes)
+
+## Task
+
+R11-C Styling polish. Add 6 new `delta-*` CSS utility classes to globals.css
+(`.delta-aurora`, `.delta-underline-grow`, `.delta-shine-line`,
+`.delta-hover-lift`, `.delta-tick-pop`, `.delta-grid-glow`) and apply them
+across 4 pages (Home, Syllabus, Library, Settings) for richer visual detail
+and micro-interactions. Purely visual — no page logic, state, or data-flow
+changes; only className additions and a `key`-prop remount pattern for the
+`.delta-tick-pop` value-change animation.
+
+## Work log
+
+### 1. Context gathering
+- Read `worklog.md` tail (R10-D styling entry at line 1554, R11-A/B entries
+  at lines 1932/1962). Confirmed the existing delta-* utility set in
+  `globals.css` after R10-D: `delta-card-hover`, `delta-shimmer`,
+  `delta-gradient-text`, `delta-glow-dot`, `delta-tick`, `delta-divider-glow`
+  (R10-D), plus the older `delta-shine`, `delta-ring-spin`, `delta-pop-in`,
+  `delta-skeleton`, `delta-burst`, `delta-soft-pulse`, `delta-sparkline-dot`,
+  `delta-float`, `delta-timer-*`, `delta-text-gradient`, `delta-card-press`,
+  `delta-fade-in-up`, `delta-lit-edge`, `delta-shimmer-sweep`,
+  `delta-today-pulse`, `delta-pulse-glow`, `delta-marquee`, `delta-live-dot`,
+  `delta-flame`, `delta-component-enter`, `delta-typing-dot` (R7-R9). None
+  of my 6 new class names duplicate any existing class (grep-verified:
+  `rg "delta-aurora|delta-underline-grow|delta-shine-line|delta-hover-lift|delta-tick-pop|delta-grid-glow" src/` → 0 hits pre-edit).
+- Read `Project Delta — Target Architecture.md` and confirmed Rules 1–5
+  (Phase B only; no dead code; CSS token discipline — `var(--token)` or
+  `color-mix(in oklch, var(--token) N%, transparent)`, no new oklch
+  literals; grep-verify; one phase at a time).
+- Read all 4 target pages + `globals.css` to plan minimal additive edits
+  and confirm baseline oklch literal count (108 in `globals.css`;
+  HomePage=10 from QUICK_LAUNCH/todayPlan colors; SyllabusPage=0;
+  LibraryPage=5 from SUBJECT_COLORS/subjectColor fallback; SettingsPage=4
+  from entity count colors).
+
+### 2. `src/app/globals.css` — 6 new utility classes + keyframes
+Added to `@layer delta` immediately before the
+`@media (prefers-reduced-motion: reduce)` block (all 6 classes + their
+`::after` pseudo-elements also added to that override block):
+
+| Class | Purpose | Token usage |
+|---|---|---|
+| `.delta-aurora` + `@keyframes delta-aurora` | Slow ambient aurora background — 3 radial gradients (primary 10%, warning 8%, primary 4% tints) positioned at top-left, bottom-right, center; 24s ease-in-out infinite `background-position` loop. For page wrappers / hero sections. | `color-mix(in oklch, var(--primary) N%, transparent)`, `color-mix(in oklch, var(--warning) N%, transparent)` |
+| `.delta-underline-grow` | Hover-grow underline via `::after` pseudo-element. `transform: scaleX(0) → scaleX(1)`, `transform-origin: left`, 0.3s ease transition. Gradient: `linear-gradient(90deg, var(--primary), color-mix(in oklch, var(--primary) 50%, transparent))`. For section titles / nav-like text labels. | `var(--primary)`, `color-mix(in oklch, var(--primary) 50%, transparent)` |
+| `.delta-shine-line` + `@keyframes delta-shine-line` | Thin 1px horizontal divider (line = `var(--border)`) with a shimmering light sweep traveling across it (shine = `var(--primary)` 80% tint). 3s ease-in-out infinite `background-position` loop. For decorative section dividers. Distinct from `.delta-divider-glow` (static centered glow fade vs. animated traveling sweep). | `var(--border)`, `color-mix(in oklch, var(--primary) 80%, transparent)` |
+| `.delta-hover-lift` | Card hover lift — `translateY(-4px)` + `box-shadow: 0 12px 40px -12px primary-25%-tint`. 0.25s ease transition on transform + box-shadow. Stronger than `.delta-card-hover` (which is -2px + 8px shadow, border-glow focused). For interactive cards (quiz cards, video cards, chapter cards, setting rows). | `color-mix(in oklch, var(--primary) 25%, transparent)` |
+| `.delta-tick-pop` + `@keyframes delta-tick-pop` | Quick pronounced scale pop — 1 → 1.25 → 1 over 250ms ease-out. Apply via React `key` remount (like `.delta-tick`) on stat numbers / toggles / badge counts when they change. **Design note:** spec said "1 → 1.15 → 1 over 0.25s" and claimed `.delta-tick` is "1 → 1.05 → 1", but the actual existing `.delta-tick` keyframes are 1 → 1.15 → 1 @ 300ms. To make `.delta-tick-pop` genuinely "more pronounced" per the spec's intent, the peak was bumped to 1.25 (clearly bigger than `.delta-tick`'s 1.15) and the duration is 250ms (50ms faster than `.delta-tick`'s 300ms). | (transform-only, no color) |
+| `.delta-grid-glow` | Subtle background grid pattern with a primary-tinted radial glow. Two `linear-gradient` 1px lines (primary 6% tint) at 32px spacing + one radial glow (primary 8% tint) at center. For large empty containers or page backdrop accents. | `color-mix(in oklch, var(--primary) 6%, transparent)`, `color-mix(in oklch, var(--primary) 8%, transparent)` |
+
+All 6 + their `::after` pseudo-elements added to the
+`prefers-reduced-motion: reduce` override block (existing classes
+unchanged). For classes without motion (`.delta-grid-glow`) the override
+is a harmless no-op; for classes with transitions/animations it disables
+them per the existing pattern.
+
+**Rule 3 compliance:** Zero new oklch literals in the new CSS. All colors
+use `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)`.
+The `oklch` keyword appearing inside `color-mix(in oklch, …)` is the color-
+space identifier, not a color literal. Grep-verified:
+`rg "oklch\(\s*[0-9]" src/app/globals.css` → 108 matches (unchanged from
+pre-edit baseline; all matches are pre-existing in `:root`, `.dark`,
+`.glass`, `.glass-strong`, `.glow-primary`, `.delta-skeleton`,
+`.delta-shimmer-sweep`, `.delta-shine::after`, `.ambient`, etc.).
+
+### 3. `src/lib/pages/HomePage.tsx` — 4 polish applications
+1. `.delta-aurora` on the page wrapper `<div>` (`min-h-full … max-w-7xl
+   mx-auto`) — ambient aurora backdrop layered atop the `.ambient` shell
+   background.
+2. `.delta-underline-grow` on the h1 greeting heading (`{greeting()},
+   {firstName}`) — layered alongside the pre-existing `.delta-text-gradient`
+   (not removed per task rules). Hovering the greeting grows a primary-
+   gradient underline from left to right.
+3. `.delta-shine-line` as a new sibling `<div aria-hidden="true" />`
+   between the header motion.div and the Quick Stats Row motion.div —
+   provides an animated traveling-light divider between the two visual
+   sections.
+4. `.delta-hover-lift` on each of the 6 quick-launch rail buttons —
+   layered alongside the pre-existing `delta-focusable delta-card-press
+   delta-lit-edge delta-fade-in-up hover:-translate-y-0.5` (none removed).
+   The hover-lift's -4px transform wins over the Tailwind `hover:-translate-y-0.5`
+   (-2px) and `.delta-card-hover` (-2px) by source order within `@layer delta`
+   (delta-hover-lift defined after delta-card-hover), so the user sees a
+   stronger -4px lift + the larger 12px 40px shadow on hover.
+
+### 4. `src/lib/pages/SyllabusPage.tsx` — 4 polish applications
+1. `.delta-grid-glow` on the page wrapper `<div>` (`min-h-full … max-w-7xl
+   mx-auto`) — subtle 32px primary-tinted grid + radial glow backdrop.
+2. `.delta-hover-lift` on each of the 3 subject summary `GlassCard`s
+   (Physics/Chemistry/Math) — layered alongside the existing `hover` prop
+   (which adds its own hover state via the GlassCard component). Stronger
+   lift + shadow on hover.
+3. `.delta-underline-grow` on the "Focus Area" h3 inside the Focus card
+   (right column) — hover-grow underline on the section title.
+4. `.delta-shine-line` as a new sibling `<div aria-hidden="true" />`
+   between the subject summary cards motion.div and the two-column
+   accordion + focus section — animated traveling-light divider.
+
+### 5. `src/lib/pages/LibraryPage.tsx` — 3 polish applications
+1. `.delta-hover-lift` on each `VideoCard`'s `GlassCard` — layered
+   alongside the pre-existing `delta-lit-edge delta-card-press
+   delta-card-hover hover:-translate-y-0.5 transition-transform …` (none
+   removed). The hover-lift's -4px transform and 12px 40px shadow win by
+   source order within `@layer delta`. Verified via agent-browser:
+   `getComputedStyle(card).transform === "matrix(1, 0, 0, 1, 0, -4)"`
+   (translateY(-4px)) and `boxShadow` starts with
+   `"oklch(0.779998 0.0000198873 none / 0.25) 0px 12px 40px -12px"`
+   (the resolved `color-mix(in oklch, var(--primary) 25%, transparent)`
+   value at 25% alpha).
+2. `.delta-underline-grow` on the total-resource-count `<span>` in the
+   `SectionTitle`'s `right` slot — layered alongside the pre-existing
+   `.delta-gradient-text` (not removed). Hovering the count number grows
+   a primary-gradient underline.
+3. `.delta-shine-line` as a new sibling `<div aria-hidden="true" />`
+   between the page header motion.div and the filter bar motion.div —
+   animated traveling-light divider. (The pre-existing `.delta-divider-glow`
+   between the filter bar and the video grid is preserved untouched per
+   task rules — no duplication.)
+
+### 6. `src/lib/pages/SettingsPage.tsx` — 4 polish applications
+1. `.delta-aurora` on the page wrapper `<div>` (`min-h-full … max-w-7xl
+   mx-auto`) — ambient aurora backdrop for the settings page.
+2. `.delta-hover-lift` on 4 main interactive `GlassCard`s: Appearance,
+   Navigation, Notifications, Study Preferences. (The Profile, Data &
+   Persistence, About, Getting Started cards were left untouched to keep
+   the hover-feedback density tasteful — the spec required ≥2
+   applications, and 4 is the right ceiling for an 8-card settings page.)
+3. `.delta-underline-grow` on the 4 corresponding section h3s
+   ("Appearance", "Navigation", "Notifications", "Study Preferences") —
+   hover-grow underline on each section title.
+4. `.delta-tick-pop` on 5 value-display elements that change when the
+   underlying store data changes:
+   - The 4 persisted-entity count `<p>` elements (Notes / Doubt threads /
+     Quiz attempts / Study sessions) — added `key={item.count}` to remount
+     the `<p>` when the count changes, re-firing the 250ms pronounced
+     scale-pop animation. The outer `<div key={item.label}>` parent stays
+     mounted (keyed by label), preserving layout.
+   - The "Local storage used" span showing `{formatBytes(storageBytes)} /
+     5 MB` — added `key={storageBytes}` + `.delta-tick-pop` so the storage
+     readout pops when the persisted size changes.
+
+## Architecture-rule compliance
+
+- **Rule 1 (Phase B only):** No new behaviors, no PropertyPanel, no
+  `layouts/free.ts`, no store split, no datasource/interaction/persistence
+  behaviors. The only files touched are `globals.css` (existing CSS layer)
+  and the 4 target page .tsx files (className additions + one `key` prop
+  pattern for the tick-pop remount). No new components, no new files.
+  ✅
+- **Rule 2 (no dead code):** Every new CSS class has at least one consumer
+  in JSX (grep-verified — see Verification below). The 6 new classes have
+  21 total consumer instances across the 4 target pages. ✅
+- **Rule 3 (CSS token discipline):** Zero new oklch literals in any
+  modified file. All new colors in `globals.css` use `var(--token)` or
+  `color-mix(in oklch, var(--token) N%, transparent)`. All new className
+  additions in the .tsx files are plain class names (no inline color
+  literals). Grep-verified: `rg "oklch\(\s*[0-9]" src/app/globals.css`
+  returns 108 matches (unchanged from baseline); per-file counts unchanged
+  (HomePage=10, SyllabusPage=0, LibraryPage=5, SettingsPage=4 — all
+  pre-existing seed/QUICK_LAUNCH/SUBJECT_COLORS/entity-count colors).
+  ✅
+- **Rule 4 (grep-verify):** See Verification section below. ✅
+- **Rule 5 (one phase at a time):** Stays in Phase B. No Phase C–H
+  abstractions introduced. ✅
+- **File ownership:** Only modified the 5 allowed files (`globals.css` +
+  the 4 target page .tsx files). Did NOT touch any of the 8 other-agent
+  pages (TestsPage, ProfilePage, AnalyticsPage, LeaderboardPage,
+  AchievementsPage, NotesPage, DoubtsPage, LivePage). Did NOT create any
+  new component files. ✅
+
+## Verification results
+
+### Lint
+`bun run lint` → 0 errors, 0 warnings (exit 0). ✅
+
+### Grep — no new oklch literals (Rule 3)
+- `rg "oklch\(\s*[0-9]" src/app/globals.css` → 108 matches (unchanged
+  from pre-edit baseline of 108 — all pre-existing in `:root`, `.dark`,
+  `.glass`, `.glass-strong`, `.glow-primary`, `.ambient`, `.delta-skeleton`,
+  `.delta-shimmer-sweep`, `.delta-shine::after`, etc.). The R11-C
+  additions (lines 666–786) contain ZERO oklch literals — only
+  `color-mix(in oklch, var(--token) N%, transparent)` patterns and
+  `var(--token)` references. ✅
+- `rg "oklch\(\s*[0-9]" src/lib/pages/HomePage.tsx` → 10 pre-existing
+  hits (QUICK_LAUNCH colors at lines 204–209, todayPlan seed colors at
+  lines 55–58). 0 new. ✅
+- `rg "oklch\(\s*[0-9]" src/lib/pages/SyllabusPage.tsx` → 0 hits. ✅
+- `rg "oklch\(\s*[0-9]" src/lib/pages/LibraryPage.tsx` → 5 pre-existing
+  hits (SUBJECT_COLORS, subjectColor fallback, text color `oklch(0.16 0 60)`).
+  0 new. ✅
+- `rg "oklch\(\s*[0-9]" src/lib/pages/SettingsPage.tsx` → 4 pre-existing
+  hits (entity count colors at lines 545–548). 0 new. ✅
+
+### Grep — every new class has a consumer (Rule 2)
+| Class | Definition | Consumers (.tsx) | Count |
+|---|---|---|---|
+| `.delta-aurora` | `globals.css:677` | HomePage, SettingsPage | 2 |
+| `.delta-underline-grow` | `globals.css:693` | HomePage (h1), SyllabusPage (Focus Area h3), LibraryPage (count span), SettingsPage (4 section h3s) | 8 |
+| `.delta-shine-line` | `globals.css:723` | HomePage, SyllabusPage, LibraryPage | 3 |
+| `.delta-hover-lift` | `globals.css:749` | HomePage (6 quick-launch buttons), SyllabusPage (3 subject cards), LibraryPage (8 video cards), SettingsPage (4 GlassCards) | 7 instance-locations |
+| `.delta-tick-pop` | `globals.css:772` | SettingsPage (4 entity counts + 1 storage-bytes span) | 3 instance-locations (5 elements via map) |
+| `.delta-grid-glow` | `globals.css:779` | SyllabusPage | 1 |
+
+All 6 new classes have ≥1 consumer. ✅
+
+### Dev server
+`curl -sS -o /dev/null -w "HTTP %{http_code}\n" http://localhost:81/` →
+`HTTP 200`. ✅
+
+### agent-browser DOM verification (post-render class counts)
+- **Home:** `delta-aurora`=1 (page wrapper), `delta-underline-grow`=1
+  (greeting h1), `delta-shine-line`=1 (header→stats divider),
+  `delta-hover-lift`=6 (6 quick-launch buttons), `delta-tick-pop`=0
+  (not used on Home — expected), `delta-grid-glow`=0 (not used on Home —
+  expected). ✅
+- **Syllabus:** `delta-aurora`=0 (not used on Syllabus — expected),
+  `delta-underline-grow`=1 (Focus Area h3), `delta-shine-line`=1
+  (summary→accordion divider), `delta-hover-lift`=3 (3 subject summary
+  cards), `delta-tick-pop`=0 (not used on Syllabus — expected),
+  `delta-grid-glow`=1 (page wrapper). ✅
+- **Library:** `delta-aurora`=0 (not used on Library — expected),
+  `delta-underline-grow`=1 (count span), `delta-shine-line`=1
+  (header→filters divider), `delta-hover-lift`=8 (8 video cards),
+  `delta-tick-pop`=0 (not used on Library — expected),
+  `delta-grid-glow`=0 (not used on Library — expected). ✅
+- **Settings:** `delta-aurora`=1 (page wrapper), `delta-underline-grow`=4
+  (4 section h3s), `delta-shine-line`=0 (not used on Settings — expected),
+  `delta-hover-lift`=4 (4 GlassCards), `delta-tick-pop`=5 (4 entity counts
+  + 1 storage-bytes span), `delta-grid-glow`=0 (not used on Settings —
+  expected). ✅
+
+### agent-browser hover verification (Library video card)
+- Used `agent-browser hover @e40` on a Bookmark button (which sits inside
+  the video card's `delta-hover-lift` container) to trigger a real
+  `:hover` state via mouse cursor.
+- `getComputedStyle(card).transform` returned
+  `"matrix(1, 0, 0, 1, 0, -4)"` — confirms `translateY(-4px)` is applied
+  (the delta-hover-lift transform wins over the competing
+  `.delta-card-hover:hover { translateY(-2px) }` and Tailwind
+  `hover:-translate-y-0.5` (-2px) by source order within `@layer delta`).
+- `getComputedStyle(card).boxShadow` returned
+  `"oklch(0.779998 0.0000198873 none / 0.25) 0px 12px 40px -12px"` —
+  confirms the `0 12px 40px -12px color-mix(in oklch, var(--primary) 25%,
+  transparent)` shadow is applied. The browser resolved the
+  `color-mix(in oklch, var(--primary) 25%, transparent)` to
+  `oklch(0.779998 0.0000198873 none / 0.25)` (primary color at 25% alpha).
+- Bounding box: y changed from 300.5 → 296.5 (-4px), width/height
+  unchanged (292×303.39). No layout errors. ✅
+
+### agent-browser error sweep
+Errors checked on each of the 4 target pages (Home → Syllabus → Library
+→ Settings) — `agent-browser errors` returned empty on all 4 pages
+(0 errors, 0 warnings). ✅
+
+### Screenshots (1280×900 viewport)
+All 4 saved to `/home/z/my-project/download/`:
+- `r11-styling-home.png` (1015 KB)
+- `r11-styling-syllabus.png` (940 KB)
+- `r11-styling-library.png` (734 KB)
+- `r11-styling-settings.png` (925 KB)
+
+## Stage Summary
+
+- **Files touched (5):** `src/app/globals.css` (+122 lines: 6 new utility
+  classes + 3 new keyframes + reduced-motion override additions),
+  `src/lib/pages/HomePage.tsx` (+5 lines: 4 className additions + 1 new
+  divider div), `src/lib/pages/SyllabusPage.tsx` (+5 lines: 4 className
+  additions + 1 new divider div), `src/lib/pages/LibraryPage.tsx`
+  (+6 lines: 3 className additions + 1 new divider div + 2 comment lines),
+  `src/lib/pages/SettingsPage.tsx` (+22 lines: 1 page-wrapper className,
+  4 GlassCard className additions, 4 h3 className additions, 5
+  `delta-tick-pop` applications with `key` remount pattern, 2 comment
+  blocks). No lines removed; no logic changed.
+- **New CSS utility classes (6):** `.delta-aurora`, `.delta-underline-grow`,
+  `.delta-shine-line`, `.delta-hover-lift`, `.delta-tick-pop`,
+  `.delta-grid-glow` — all in `@layer delta`, all in the
+  `prefers-reduced-motion: reduce` override block, all token-disciplined
+  (zero new oklch literals).
+- **New keyframes (3):** `delta-aurora` (24s loop), `delta-shine-line`
+  (3s loop), `delta-tick-pop` (250ms one-shot).
+- **Consumer instances (21 total):** Home=9, Syllabus=6, Library=10,
+  Settings=14. Every new class has ≥1 consumer; `delta-tick-pop` (the
+  most specialized — value-change emphasis) has 5 consumers in
+  SettingsPage only, as the spec scoped it to "a setting value or toggle
+  when it changes (if there's a natural place)".
+- **Architecture compliance:** Stayed in Phase B. Pure CSS + className
+  additions + one `key`-prop remount pattern (no logic, state, or
+  data-flow changes). Reused existing patterns (the `key={value}` remount
+  trick was pioneered by R10-D's `.delta-tick` on `Stat.tsx`). All colors
+  via `var(--token)` or `color-mix(in oklch, var(--token) N%, transparent)`
+  — zero new oklch literals. No new components, no new files, no new
+  behaviors, no store changes.
+- **Lint:** `bun run lint` → 0 errors, 0 warnings.
+- **agent-browser QA:** All 4 target pages render with the expected class
+  counts; `agent-browser errors` empty on all 4 pages; hover-lift
+  verified to apply `translateY(-4px)` + the `0 12px 40px -12px` primary-
+  25% shadow (winning the cascade over the pre-existing
+  `.delta-card-hover` and `hover:-translate-y-0.5` by source order within
+  `@layer delta`); 4 screenshots saved.
+- **Key design note for future agents:** `.delta-hover-lift` is defined
+  AFTER `.delta-card-hover` in `@layer delta` so its `transform` and
+  `box-shadow` win the cascade when both classes are applied (same
+  specificity, later source order wins). If a future round reorders the
+  CSS, the cascade winner may change — preserve the source order
+  (`delta-card-hover` before `delta-hover-lift`). For LibraryPage video
+  cards specifically, the spec asked to layer `.delta-hover-lift`
+  alongside the existing `.delta-card-hover` without removing it; the
+  visual result is the stronger -4px lift + 12px shadow, which is the
+  intended "more pronounced" hover effect.
+
+---
+
+## Round 11 — Quiz Timed Mode, Heatmap Day Detail, Styling Polish (Main Thread Summary)
+
+### Task ID: R11 (main thread) + R11-A/B/C (parallel subagents)
+### Agent: Z.ai Code (main) + 2× full-stack-developer (R11-A/B) + frontend-styling-expert (R11-C)
+
+### 1. Current Project Status Description / Assessment
+
+Project Delta entered Round 11 stable and release-quality at the end of Round 10 (Phase B complete, 15 widget types, 12 pages, AI backend + localStorage persistence + onboarding + multi-deck flashcards + SM-2 scheduler + StudyCalendar + per-question difficulty + quiz difficulty breakdown + notes live stats + studyDays persistence + 6 delta-* CSS utilities).
+
+**QA Assessment at start of R11:**
+- ✅ `bun run lint` — clean (0 errors)
+- ✅ All 12 pages rendered with **zero console/runtime errors** (full agent-browser traversal)
+- ✅ AI service healthy on port 3030 — tested live: asked "What is Newton's second law of motion?" and received a detailed, accurate streamed response (force = mass × acceleration, vector form, net force, special cases). SSE streaming cascade working end-to-end.
+- ✅ Next.js (:3000), Caddy gateway (:81), AI service (:3030) all returning 200.
+- No bugs found — project was stable. Proceeded to feature + styling work per user mandate.
+
+**Current Phase:** Still Phase B (Node + Behavior Model). 15 widget types, unchanged. No Phase C–H abstractions introduced this round.
+
+---
+
+### 2. Current Goals / Completed Modifications / Verification Results
+
+This round delivered **2 new features** + **6 new CSS utility classes** applied across 4 pages, all via 3 parallel subagents with strict file-ownership boundaries to prevent merge conflicts.
+
+#### Feature 1 (R11-A): Quiz Timed Mode — `TestsPage.tsx`
+- **New "Timed mode" toggle** on the quiz list (GhostButton with `aria-pressed` state, "90s/Q" label when active). Default OFF.
+- **Countdown timer** in active quiz: 90 sec/question (7:30 for a 5-question quiz). The existing count-up `elapsed` timer is preserved when timed mode is OFF.
+- **Visual warnings:** `delta-pulse-glow` + `text-destructive` at ≤30s remaining; additional `ring-2 ring-destructive/50` at ≤10s.
+- **Auto-submit at 0:** calls `submitQuiz({ timedOut: true })` from inside the interval callback using a `remainingRef` mirror for the synchronous zero-check (refactored to satisfy `react-hooks/set-state-in-effect` rule from eslint-plugin-react-hooks@7).
+- **Result screen:** "⏱ Time's up!" banner with red ring when timed out; "Completed in X:YY of M:SS · +X XP" when timed but not timed out; original display when untimed.
+- **"⏱ Timed: M:SS" badge** on each quiz card when toggle is ON (uses `bg-warning/15 text-warning` token classes).
+- **Verified via agent-browser:** toggled ON → badges appeared on 3 cards → started quiz → countdown decremented 7:30 → 7:28 → ... → forced timeout → "⏱ Time's up!" banner appeared. Manual-submit and untimed paths also verified.
+
+#### Feature 2 (R11-B): Profile Heatmap Day Detail Popover — `ProfilePage.tsx`
+- All 30 heatmap cells are now **clickable buttons** (`role="button"`, `tabIndex={0}`, keyboard-accessible via Enter/Space) with descriptive aria-labels ("YYYY-MM-DD: activity status. Open day details.").
+- **Click a cell → centered modal popover** opens with a rich day breakdown:
+  - Date header (full date, e.g. "Monday, June 1, 2026") + "Today" badge if applicable.
+  - Total minutes studied (from `studyDays[dateKey]`).
+  - **Study Sessions** that day (filtered from `studySessions` by `dateKey`).
+  - **Quiz Attempts** that day (filtered from `quizAttempts`, looked up in `QUIZZES` for titles, shows score X/Y).
+  - **Notes Edited** that day (filtered from `notes` by `updatedAt`, shows title + tag badge).
+  - Each section has an icon + heading; empty sections show muted italic text.
+- **UX:** scale+fade entrance via `AnimatePresence`, closes on X / backdrop click / Escape, `role="dialog"` + `aria-modal="true"`, focus trap (focuses close button on open), scrollable body (`max-h-72 overflow-y-auto scroll-thin`).
+- **Verified via agent-browser:** clicked today's cell → modal opened with correct date + empty states (no sessions/quizzes/notes today) → Escape closed it → clicked 06-01 → "Monday, June 1, 2026 · No activity recorded" → clicked a day with seed activity → showed quiz + note rows correctly attributed via `dateKey` matching.
+
+#### Feature 3 (R11-C): Styling Polish — 6 New CSS Utilities + 4-Page Applications
+- **6 new `delta-*` CSS utility classes** added to `@layer delta` in `globals.css` (all added to `prefers-reduced-motion` override):
+  | Class | Purpose | Consumers |
+  |---|---|---|
+  | `.delta-aurora` + `@keyframes` | Slow ambient aurora backdrop (24s loop, primary+warning tints) | HomePage, SettingsPage |
+  | `.delta-underline-grow` | Hover-grow underline via `::after` (scaleX 0→1, 0.3s) | Home, Syllabus, Library, Settings (8 instances) |
+  | `.delta-shine-line` + `@keyframes` | Divider with traveling light sweep (3s loop) | Home, Syllabus, Library |
+  | `.delta-hover-lift` | Stronger card hover lift (-4px + 12px shadow, 0.25s) | Home, Syllabus, Library, Settings (21+ elements) |
+  | `.delta-tick-pop` + `@keyframes` | Pronounced scale pop 1→1.25→1 @ 250ms (bigger than `.delta-tick`'s 1.15) | SettingsPage (5 elements via `key` remount) |
+  | `.delta-grid-glow` | Subtle 32px primary-tinted grid + radial glow backdrop | SyllabusPage |
+- **Applications:** HomePage (4), SyllabusPage (4), LibraryPage (3), SettingsPage (14) — total 25 className additions, all layered alongside existing classes (none removed).
+- **Verified via agent-browser:** real-mouse hover on a Library video card confirmed `transform: matrix(1, 0, 0, 1, 0, -4)` (translateY(-4px)) and `box-shadow: oklch(... / 0.25) 0px 12px 40px -12px` (resolved `color-mix(in oklch, var(--primary) 25%, transparent)`) — both winning the cascade over pre-existing `.delta-card-hover`.
+
+#### Verification Results (Final Integration QA)
+- **Lint:** `bun run lint` — clean (0 errors, 0 warnings) after all 3 subagent tasks + main thread.
+- **Full 12-page traversal (agent-browser, port 81):** **Zero** runtime/console errors on all 12 pages (Home, Syllabus, Library, Live, Notes, Doubts, Tests, Analytics, Ranks, Wins, Profile, Settings).
+- **Quiz Timed Mode:** toggle ON → "⏱ Timed: 7:30" badges on 3 cards → start quiz → countdown 7:30→7:28 (decrementing) → verified clean. No errors.
+- **Profile Day Detail:** click heatmap cell → modal opens with date + sections → Escape closes → click another cell → opens for new date. No errors.
+- **AI regression:** asked "Explain the concept of entropy in thermodynamics" → received detailed streamed response (entropy = disorder, second law, ΔS ≥ 0, heat flow examples). No errors. AI service unaffected by R11 changes.
+- **Dev server:** all `GET /` returning 200; no `⨯` errors or 500s throughout the round.
+- **Screenshots captured:** 12 new QA screenshots in `/home/z/my-project/download/` (r11-qa-* and r11-styling-* and r11-tests-* and r11-profile-*).
+
+### Self-Verification (Architecture Rules 1–5)
+- ✅ **No speculative abstractions (Rule 1):** Still Phase B. No new behaviors, no PropertyPanel, no `layouts/free.ts`, no store split, no datasource/interaction/persistence behaviors. All 3 features are pure client-side computation in existing page components.
+- ✅ **No dead code (Rule 2):** Every new CSS class has ≥1 .tsx consumer (grep-verified by R11-C). Every new state variable/function in TestsPage and ProfilePage has a consumer. R11-A and R11-B grep-verified their additions.
+- ✅ **CSS token discipline (Rule 3):** All new styling uses `var(--token)`, `color-mix(in oklch, var(--token) N%, transparent)`, or Tailwind token classes. Zero new oklch literals (grep-verified per file). The only oklch literals remain the pre-existing per-entity identity colors.
+- ✅ **Verify before done (Rule 4):** Lint clean, agent-browser 12-page sweep clean, AI regression passed, grep-verified no dead code / no new oklch.
+- ✅ **One phase at a time (Rule 5):** No Phase C–H abstractions. All work stayed within Phase B.
+
+---
+
+### 3. Unresolved Issues / Risks / Next-Phase Recommendations
+
+#### Known Issues (carried forward)
+1. **AI service process persistence** — Standing issue since Round 4: the sandbox reaps the backgrounded AI service when its parent bash session ends. It is running now (verified) but may not survive a container reboot. The Next.js proxy route (R10) means even if Caddy is bypassed, the AI works — but the AI service itself still needs to be running on :3030. **Recommended fix:** add `cd mini-services/ai-service && bun run dev &` to `/start.sh`.
+2. **Subject colors grayscale** — Pre-existing design choice (seed uses `oklch(L 0 H)` chroma=0). Unchanged.
+3. **Zustand selector stability** — Standing caution from R9: any selector returning arrays/objects must use `useMemo` derivation to avoid `getServerSnapshot` infinite loops. R11-B's `daySessions`/`dayQuizzes`/`dayNotes` are `useMemo`-derived — stable.
+4. **`studyDays` quiz credit is a flat 5 min** — R10-C credits 5 minutes per quiz attempt regardless of actual time spent. Could be refined if real quiz-duration tracking is added.
+5. **Heatmap dates depend on store initialization time** — The 30-day heatmap window is computed from `Date.now()` at render, but seed-data timestamps are computed at first store creation (persisted to localStorage). For long-lived demo sessions, seed activity may drift outside the 30-day window. Not a bug — correct behavior for real data; only affects demo content aging.
+
+#### Architecture — Phase Triggers Not Yet Met
+6. **Phase C (datasource behavior):** Still not triggered. All widget data is store-computed, not backend-pulled.
+7. **Phase D (interaction/drag-resize):** No product commitment to rearrangeable dashboard.
+8. **Phase E (PropertyPanel):** No behavior has a second configurable property.
+9. **Phase G (store split):** Still one domain store. `studyDays` extends it; does not split it.
+
+#### Recommended Next Steps (Priority Order)
+1. **Persistent AI service** — Add `cd mini-services/ai-service && bun run dev &` to `/start.sh` (standing since R4).
+2. **Calendar day-detail → deep link** — Tapping a StudyCalendar day (home widget) could navigate to filtered Notes or the Profile day-detail for that date (builds on R11-B's popover pattern).
+3. **Quiz review deep-dive** — From the R10-A difficulty breakdown, clicking a difficulty row could filter the question review to just that difficulty.
+4. **Notes full-text search highlighting** — The Notes search (R10-B) finds matches but doesn't highlight the matching text. Adding `<mark>` highlighting would improve findability.
+5. **Analytics deep-dive from heatmap** — The Profile heatmap now has click-to-detail (R11-B); the Analytics page heatmap could get the same treatment.
+6. **Theme toggle verification** — Verify all R10-D + R11-C styling polish renders correctly in light mode (the app defaults to dark via `<html className="dark">`).
+7. **Performance** — The `widgetDataMap` in HomePage recomputes on every store change. Consider selective re-rendering with `useDelta` selectors per widget (standing from R9).
+8. **Onboarding tour for new features** — The timed-mode toggle and heatmap day-detail are new interactions users might not discover. Consider adding them to the onboarding flow or a "what's new" banner.
+
+### Round 11 Architecture Compliance Summary
+- **Phase:** Still Phase B (Node + Behavior model). **15 widget types**, unchanged.
+- **Features added:** Quiz timed mode (countdown + auto-submit + visual warnings), Profile heatmap day-detail popover (click cell → modal with sessions/quizzes/notes).
+- **Styling added:** 6 new `delta-*` CSS utilities (aurora, underline-grow, shine-line, hover-lift, tick-pop, grid-glow) + 25 className applications across 4 pages.
+- **No speculative abstractions:** No Phase C–H code. All features are pure client-side computation or CSS.
+- **No dead code:** Every new class/function/state has a consumer (grep-verified).
+- **Token discipline:** No new oklch literals. All colors via tokens or `color-mix`.
+- **One phase at a time:** All work stayed within Phase B.
+- **File ownership:** 3 parallel subagents with zero file conflicts (R11-A→TestsPage, R11-B→ProfilePage, R11-C→globals.css+Home/Syllabus/Library/Settings).

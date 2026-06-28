@@ -75,7 +75,7 @@ export function SyllabusPage() {
   }
 
   return (
-    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto">
+    <div className="min-h-full px-4 sm:px-6 lg:px-8 pt-6 pb-16 max-w-7xl mx-auto delta-grid-glow">
       <motion.div
         variants={containerVariants}
         initial="hidden"
@@ -94,7 +94,7 @@ export function SyllabusPage() {
         {/* ── Subject summary cards ──────────────────── */}
         <motion.div variants={itemVariants} className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {subjectStats.map(({ subject, done, total, progress }) => (
-            <GlassCard key={subject.id} hover className="p-4">
+            <GlassCard key={subject.id} hover className="p-4 delta-hover-lift">
               <div className="flex items-center gap-3 mb-3">
                 <span
                   className="flex items-center justify-center size-10 rounded-xl text-lg"
@@ -118,6 +118,9 @@ export function SyllabusPage() {
         </motion.div>
 
         {/* ── Two-column: Accordion + Focus ──────────── */}
+        {/* R11-C — decorative shine-line divider between the subject summary
+            cards and the two-column accordion + focus section. */}
+        <div className="delta-shine-line" aria-hidden="true" />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Accordion */}
           <motion.div variants={itemVariants} className="lg:col-span-2 space-y-3">
@@ -234,7 +237,7 @@ export function SyllabusPage() {
             <GlassCard glow className="p-6">
               <div className="flex items-center gap-2 mb-4">
                 <Target className="size-5 text-primary" />
-                <h3 className="text-sm font-semibold text-foreground">Focus Area</h3>
+                <h3 className="text-sm font-semibold text-foreground delta-underline-grow">Focus Area</h3>
               </div>
 
               <div className="space-y-4">

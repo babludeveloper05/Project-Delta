@@ -52,7 +52,7 @@ function VideoCard({ v, index = 0 }: { v: VideoItem; index?: number }) {
       style={{ ['--di' as any]: Math.min(index, 8) }}
     >
     <GlassCard
-      className="delta-lit-edge delta-card-press delta-card-hover hover:-translate-y-0.5 transition-transform overflow-hidden group cursor-pointer flex flex-col h-full"
+      className="delta-lit-edge delta-card-press delta-card-hover delta-hover-lift hover:-translate-y-0.5 transition-transform overflow-hidden group cursor-pointer flex flex-col h-full"
     >
       {/* Thumbnail with gradient + pattern */}
       <div
@@ -199,7 +199,9 @@ export function LibraryPage() {
             right={
               // R10-D — prominent total-resource-count badge in the header,
               // styled with `.delta-gradient-text` (primary→foreground clip).
-              <span className="text-2xl font-bold tabular-nums delta-gradient-text">
+              // R11-C — `.delta-underline-grow` adds a hover-grow underline
+              // beneath the count for a subtle interactive cue.
+              <span className="text-2xl font-bold tabular-nums delta-gradient-text delta-underline-grow">
                 {VIDEOS.length}
               </span>
             }
@@ -207,6 +209,10 @@ export function LibraryPage() {
         </motion.div>
 
         {/* ── Filters ────────────────────────────── */}
+        {/* R11-C — decorative shine-line divider between the page header and
+            the filter bar. (The existing `.delta-divider-glow` between the
+            filter bar and the video grid is preserved below.) */}
+        <div className="delta-shine-line" aria-hidden="true" />
         <motion.div variants={itemVariants} className="flex items-center gap-3 flex-wrap">
           <div className="flex flex-wrap gap-1.5">
             {SUBJECT_CHIPS.map((s) => (
